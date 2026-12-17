@@ -11,12 +11,14 @@
     noVNC is licensed under the MPL 2.0 (see LICENSE.txt)
     This file is licensed under the 2-Clause BSD license (see LICENSE.txt).
 
-    Connect parameters are provided in query string:
-        http://example.com/?host=HOST&port=PORT&scale=true
+    Connect through the same-origin Control WebSocket with its one-use cookie.
+    Display options use the query string; the temporary password uses the fragment:
+        https://example.com/noVNC/vnc_lite.html?scale=true#password=PASSWORD
     -->
     <title>noVNC</title>
 
     <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
 
     <!-- Always force latest IE rendering engine (even in intranet) &
         Chrome Frame. Remove this if you use the .htaccess -->
@@ -93,9 +95,9 @@
     </script>
     <script>
         window.addEventListener("load", function() {
-            var title = /&title=([^&]+)/.exec(location.href);
+            const title = new URLSearchParams(window.location.search).get('title');
             if(title){
-                document.title = title[1];
+                document.title = title;
             }
             if (window._noVNC_has_module_support) return;
             const loader = document.createElement("script");
@@ -128,11 +130,13 @@
         let desktopName;
         let _status = 0;
         var retry_task;
-        const host = readQueryVariable('host', window.location.hostname);
-        let port = readQueryVariable('port', window.location.port);
-        const password = readQueryVariable('password', readQueryVariable('vnc_token', ''));
-        const path = readQueryVariable('path', 1);
-        const token = readQueryVariable('token', '');
+        const credentials = new URLSearchParams(window.location.hash.slice(1));
+        const password = credentials.get('password');
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        if (!password) {
+            status('Missing console credentials. Open a new console from the VM page.');
+            throw new Error('Missing console credentials.');
+        }
         let url;
 
         // When this function is called we have
@@ -177,6 +181,7 @@
         // a desktop name from the server
         function updateDesktopName(e) {
             desktopName = e.detail.name;
+            document.title = desktopName;
         }
 
         // Since most operating systems will catch Ctrl+Alt+Del
@@ -202,21 +207,11 @@
         // query string. If the variable isn't defined in the URL
         // it returns the default value instead.
         function readQueryVariable(name, defaultValue) {
-            // A URL with a query parameter can look like this:
-            // https://www.example.com?myqueryparam=myvalue
-            //
-            // Note that we use location.href instead of location.search
-            // because Firefox < 53 has a bug w.r.t location.search
-            const re = new RegExp('.*[?&]' + name + '=([^&#]*)'),
-                  match = document.location.href.match(re);
-            if (typeof defaultValue === 'undefined') { defaultValue = null; }
+            return new URLSearchParams(window.location.search).get(name) ?? defaultValue;
+        }
 
-            if (match) {
-                // We have to decode the URL since want the cleartext value
-                return decodeURIComponent(match[1]);
-            }
-
-            return defaultValue;
+        function readQueryBoolean(name, defaultValue) {
+            return /^(true|1|yes|on)$/i.test(readQueryVariable(name, defaultValue));
         }
 
 	    function getSearch(){
@@ -248,8 +243,7 @@
         document.getElementById('sendCtrlAltDelButton')
             .onclick = sendCtrlAltDel;
 
-        // Read parameters specified in the URL query string
-        // By default, use the host and port of server that served this file
+        // Connect to the Control server that served this file.
 	
 
         // | | |         | | |
@@ -264,11 +258,7 @@
         } else {
             url = 'ws';
         }
-        url += '://' + host;
-        if(window.location.port) {
-            url += ':' + window.location.port;
-        }
-        url += '/cloud_ws' + path + '?token=' + token;
+        url += '://' + window.location.host + '/api/v1/consoles';
 
         // Creating a new RFB object will start a new connection
         rfb = new RFB(document.getElementById('screen'), url,
@@ -281,24 +271,26 @@
         rfb.addEventListener("desktopname", updateDesktopName);
         
         // Set parameters that can be changed on an active connection
-        rfb.viewOnly = readQueryVariable('view_only', false);
-        rfb.scaleViewport = readQueryVariable('scale', false);
+        rfb.viewOnly = readQueryBoolean('view_only', false);
+        rfb.scaleViewport = readQueryBoolean('scale', false);
 
         $('#paste').click(function(){
             rfb.focus();
-            var t = prompt("输入要发送到控制台的文本,(这不会发送回车键)").split('');
+            var t = (prompt("输入要发送到控制台的文本,(这不会发送回车键)") || '').split('');
             paste(rfb, t);
             return false;
         })
 
         $('#pastePassword').click(function(){
             rfb.focus();
-            paste(rfb, readQueryVariable('host_token', '').split(''));
+            var t = (prompt("输入要发送到控制台的密码,(这不会发送回车键)") || '').split('');
+            paste(rfb, t);
+            return false;
         })
 
         var lock_cap = false;
         function paste(rfb, t) {
-            if(!t){
+            if(!t || t.length === 0){
                 return ;
             }
 
@@ -338,25 +330,6 @@
                     paste(rfb, data)
                 }, 10);
             }
-        }
-    </script>
-    <script type="text/javascript">
-        function readQueryVariable(name, defaultValue) {
-            // A URL with a query parameter can look like this:
-            // https://www.example.com?myqueryparam=myvalue
-            //
-            // Note that we use location.href instead of location.search
-            // because Firefox < 53 has a bug w.r.t location.search
-            const re = new RegExp('.*[?&]' + name + '=([^&#]*)'),
-                  match = document.location.href.match(re);
-            if (typeof defaultValue === 'undefined') { defaultValue = null; }
-
-            if (match) {
-                // We have to decode the URL since want the cleartext value
-                return decodeURIComponent(match[1]);
-            }
-
-            return defaultValue;
         }
     </script>
 

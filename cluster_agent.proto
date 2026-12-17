@@ -1,0 +1,531 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto";
+
+option csharp_namespace = "Kvm.Protos";
+package kvm.cluster.v1;
+
+service ClusterAgent {
+  rpc GetHostStatus(HostStatusRequest) returns (HostStatusReply);
+  rpc ListVirtualMachines(ListVirtualMachinesRequest) returns (ListVirtualMachinesReply);
+  rpc GetVirtualMachine(VirtualMachineRequest) returns (VirtualMachineReply);
+  rpc ChangeVirtualMachinePowerState(ChangePowerStateRequest) returns (ChangePowerStateReply);
+  rpc ListNetworks(ListNetworksRequest) returns (ListNetworksReply);
+  rpc CreateBridge(CreateBridgeRequest) returns (NetworkReply);
+  rpc DeleteBridge(DeleteBridgeRequest) returns (google.protobuf.Empty);
+  rpc ListNatRules(ListNatRulesRequest) returns (ListNatRulesReply);
+  rpc CreateNatRule(CreateNatRuleRequest) returns (NatRuleReply);
+  rpc DeleteNatRule(DeleteNatRuleRequest) returns (google.protobuf.Empty);
+  rpc CreateVirtualMachine(CreateVirtualMachineRequest) returns (VirtualMachineReply);
+  rpc DeleteVirtualMachine(DeleteVirtualMachineRequest) returns (google.protobuf.Empty);
+  rpc GetVirtualMachineConfig(VirtualMachineRequest) returns (VirtualMachineConfigReply);
+  rpc UpdateVirtualMachineConfig(UpdateVirtualMachineConfigRequest) returns (UpdateVirtualMachineConfigReply);
+  rpc ResizeVirtualMachineDisk(ResizeVirtualMachineDiskRequest) returns (ResizeVirtualMachineDiskReply);
+  rpc OpenVncConsole(OpenVncConsoleRequest) returns (OpenVncConsoleReply);
+  rpc GetNodeMetrics(NodeMetricsRequest) returns (NodeMetricsReply);
+  rpc ProxyVnc(stream VncProxyFrame) returns (stream VncProxyFrame);
+  rpc GetNodeInventory(NodeInventoryRequest) returns (NodeInventoryReply);
+  rpc ListAdoptionCandidates(AdoptionCandidatesRequest) returns (AdoptionCandidatesReply);
+  rpc GetVirtualMachineAdoptionPreview(VirtualMachineRequest) returns (AdoptionPreviewReply);
+  rpc AdoptVirtualMachine(AdoptVirtualMachineRequest) returns (VirtualMachineReply);
+  rpc GetAgentCapabilities(google.protobuf.Empty) returns (AgentCapabilitiesReply);
+  rpc GetProvisioningReceipt(ProvisioningReceiptRequest) returns (ProvisioningReceiptReply);
+  rpc GetProvisioningEvidence(ProvisioningReceiptRequest) returns (ProvisioningEvidenceReply);
+  rpc TerminateCreation(TerminateCreationRequest) returns (ProvisioningReceiptReply);
+  rpc DeleteVirtualMachineWithReceipt(DeleteVirtualMachineRequest) returns (ProvisioningReceiptReply);
+  rpc InspectImagePath(InspectImagePathRequest) returns (InspectImagePathReply);
+  rpc GetImageTransferReceipt(ImageTransferReceiptRequest) returns (ImageTransferReceiptReply);
+  rpc AbortImageTransfer(ImageTransferReceiptRequest) returns (ImageTransferReceiptReply);
+  rpc RegisterExistingImage(RegisterExistingImageRequest) returns (ImageTransferReceiptReply);
+  rpc VerifyImageReplica(VerifyImageReplicaRequest) returns (ImageTransferReceiptReply);
+  rpc GetVirtualMachineNetwork(VirtualMachineNetworkRequest) returns (VirtualMachineNetworkReply);
+}
+
+message NodeMetricsRequest {}
+
+message NodeMetricsReply {
+  HostMetrics host = 1;
+  repeated VirtualMachineMetrics virtual_machines = 2;
+  optional uint32 managed_virtual_machine_count = 3;
+  optional uint32 active_virtual_machine_count = 4;
+  optional int64 sampled_at_unix_ms = 5;
+}
+
+// /proc/stat 读取必须做两点差值求导!
+// 如果某个字段没给值（即 HasXxx == false），说明这时候根本测不准，千万别直接随便一个默认值丢上去。另外，CPU 使用率必须对比两次采样才能算出来差值，所以第一次调用时肯定是没有这个数值的。
+// Reading /proc/stat requires computing the delta between two sampling points.
+// If a field is not set (i.e., HasXxx == false), it indicates the metric cannot be reliably measured
+// at that moment; do not populate it with an arbitrary default value.
+// Additionally, CPU usage calculation requires two samples to compute the difference,
+// so this value will not be present on the initial invocation.
+message HostMetrics {
+  optional double cpu_usage_ratio = 1;
+  optional uint32 logical_cpu_count = 2;
+  optional uint64 memory_total_bytes = 3;
+  optional uint64 memory_available_bytes = 4;
+  string virtual_machine_directory = 5;
+  optional uint64 disk_total_bytes = 6;
+  optional uint64 disk_available_bytes = 7;
+  optional uint64 uptime_seconds = 8;
+}
+
+message VirtualMachineMetrics {
+  string name = 1;
+  optional double cpu_usage_ratio = 2;
+  optional uint64 memory_used_bytes = 3;
+  optional uint32 allocated_virtual_cpu_count = 4;
+  optional uint64 allocated_memory_bytes = 5;
+  string uuid = 6;
+  optional double rx_bytes_per_second = 7;
+  optional double tx_bytes_per_second = 8;
+  optional double read_bytes_per_second = 9;
+  optional double write_bytes_per_second = 10;
+  optional double read_iops = 11;
+  optional double write_iops = 12;
+  optional int32 domain_id = 13;
+}
+
+message HostStatusRequest {}
+
+message HostStatusReply {
+  string host_name = 1;
+  string libvirt_uri = 2;
+  string hypervisor_type = 3;
+  string hypervisor_version = 4;
+}
+
+message ListVirtualMachinesRequest {}
+
+message VirtualMachineRequest {
+  string name = 1;
+}
+
+enum VirtualMachineState {
+  VIRTUAL_MACHINE_STATE_UNSPECIFIED = 0;
+  VIRTUAL_MACHINE_STATE_RUNNING = 1;
+  VIRTUAL_MACHINE_STATE_BLOCKED = 2;
+  VIRTUAL_MACHINE_STATE_PAUSED = 3;
+  VIRTUAL_MACHINE_STATE_SHUTDOWN = 4;
+  VIRTUAL_MACHINE_STATE_SHUTOFF = 5;
+  VIRTUAL_MACHINE_STATE_CRASHED = 6;
+  VIRTUAL_MACHINE_STATE_PMSUSPENDED = 7;
+}
+
+message VirtualMachine {
+  string name = 1;
+  string uuid = 2;
+  int32 id = 3;
+  VirtualMachineState state = 4;
+  uint64 memory_mib = 5;
+  uint32 virtual_cpu_count = 6;
+  bool persistent = 7;
+  bool config_only = 8;
+  bool full_adopted = 9;
+}
+
+message ListVirtualMachinesReply {
+  repeated VirtualMachine virtual_machines = 1;
+}
+
+message VirtualMachineReply {
+  VirtualMachine virtual_machine = 1;
+}
+
+enum VirtualMachinePowerAction {
+  VIRTUAL_MACHINE_POWER_ACTION_UNSPECIFIED = 0;
+  VIRTUAL_MACHINE_POWER_ACTION_START = 1;
+  VIRTUAL_MACHINE_POWER_ACTION_SHUTDOWN = 2;
+  VIRTUAL_MACHINE_POWER_ACTION_REBOOT = 3;
+  VIRTUAL_MACHINE_POWER_ACTION_FORCE_OFF = 4;
+}
+
+message ChangePowerStateRequest {
+  string name = 1;
+  VirtualMachinePowerAction action = 2;
+}
+
+message ChangePowerStateReply {
+  VirtualMachine virtual_machine = 1;
+}
+
+enum BridgeType {
+  BRIDGE_TYPE_UNSPECIFIED = 0;
+  BRIDGE_TYPE_LINUX = 1;
+  BRIDGE_TYPE_OPEN_VSWITCH = 2;
+}
+
+message ListNetworksRequest {}
+
+message Network {
+  string name = 1;
+  BridgeType type = 2;
+  repeated string ports = 3;
+  bool up = 4;
+}
+
+message ListNetworksReply {
+  repeated Network networks = 1;
+}
+
+message CreateBridgeRequest {
+  string name = 1;
+  BridgeType type = 2;
+  repeated string ports = 3;
+}
+
+message DeleteBridgeRequest {
+  string name = 1;
+  BridgeType type = 2;
+}
+
+message NatRule {
+  string id = 1;
+  string protocol = 2;
+  string listen_address = 3;
+  uint32 listen_port = 4;
+  string target_address = 5;
+  uint32 target_port = 6;
+}
+
+message ListNatRulesRequest {}
+
+message ListNatRulesReply {
+  repeated NatRule rules = 1;
+}
+
+message CreateNatRuleRequest {
+  string protocol = 1;
+  string listen_address = 2;
+  uint32 listen_port = 3;
+  string target_address = 4;
+  uint32 target_port = 5;
+}
+
+message DeleteNatRuleRequest {
+  string id = 1;
+}
+
+message NetworkReply {
+  Network network = 1;
+}
+
+message NatRuleReply {
+  NatRule rule = 1;
+}
+
+message CreateVirtualMachineRequest {
+  string name = 1;
+  uint64 memory_mib = 2;
+  uint32 virtual_cpu_count = 3;
+  string base_image = 4;
+  string bridge_name = 5;
+  string mac_address = 6;
+  CloudInitConfig cloud_init = 7;
+  bool start = 8;
+  string creation_id = 9;
+  string planned_uuid = 10;
+  string expected_agent_id = 11;
+  string request_fingerprint = 12;
+  string image_version_id = 13;
+  string image_sha256 = 14;
+  string ip_binding_id = 15;
+  uint32 attempt = 16;
+}
+
+message DeleteVirtualMachineRequest {
+  string name = 1;
+  bool force = 2;
+  bool delete_storage = 3;
+  string expected_uuid = 4;
+  string creation_id = 5;
+  string expected_agent_id = 6;
+  string delete_id = 7;
+}
+
+message CloudInitConfig {
+  string user_name = 1;
+  repeated string ssh_authorized_keys = 2;
+  string ipv4_address = 3;
+  string ipv4_gateway = 4;
+  repeated string dns_servers = 5;
+  string search_domain = 6;
+}
+
+message VirtualMachineSystemDisk {
+  string file = 1;
+  uint64 size_gib = 2;
+  string target = 3;
+  bool can_resize = 4;
+  string resize_reason = 5;
+  bool adopted = 6;
+}
+
+message VirtualMachineConfig {
+  string name = 1;
+  VirtualMachineState state = 2;
+  bool running = 3;
+  uint32 persistent_virtual_cpu_count = 4;
+  uint64 persistent_memory_mib = 5;
+  uint32 live_virtual_cpu_count = 6;
+  uint64 live_memory_mib = 7;
+  VirtualMachineSystemDisk system_disk = 8;
+  bool config_only = 9;
+  bool full_adopted = 10;
+}
+// libvirt存在--config和--live live是不落盘的并且对运行的小鸡当前就生效，--config是落盘需要重开小鸡的
+// In libvirt, configurations support `--config` and `--live` flags:
+// `--live` applies directly to the currently running instance without persisting to disk;
+// `--config` persists changes to disk, which take effect only after rebooting the VM.
+message VirtualMachineConfigReply {
+  VirtualMachineConfig config = 1;
+}
+
+message UpdateVirtualMachineConfigRequest {
+  string name = 1;
+  optional uint32 virtual_cpu_count = 2;
+  optional uint64 memory_mib = 3;
+  bool apply_live = 4;
+}
+
+message UpdateVirtualMachineConfigReply {
+  bool persistent_applied = 1;
+  bool live_applied = 2;
+  string live_message = 3;
+  uint32 persistent_virtual_cpu_count = 4;
+  uint64 persistent_memory_mib = 5;
+  uint32 live_virtual_cpu_count = 6;
+  uint64 live_memory_mib = 7;
+}
+
+message ResizeVirtualMachineDiskRequest {
+  string name = 1;
+  uint64 size_gib = 2;
+}
+
+message ResizeVirtualMachineDiskReply {
+  VirtualMachineSystemDisk system_disk = 1;
+}
+
+message OpenVncConsoleRequest {
+  string name = 1;
+}
+
+message OpenVncConsoleReply {
+  string session_id = 1;
+  string password = 2;
+}
+// h2 vnc透传
+// HTTP/2 streaming proxy frame for VNC traffic.
+message VncProxyFrame {
+  string session_id = 1;
+  bytes data = 2;
+}
+
+message NodeInventoryRequest {}
+
+message NodeInventoryReply {
+  string host_name = 1;
+  string agent_version = 2;
+  string observed_at = 3;
+  repeated NodeImage images = 4;
+  repeated string allowed_bridges = 5;
+  repeated NodeTool tools = 6;
+  bool image_directory_available = 7;
+  bool storage_directory_available = 8;
+  optional uint64 storage_total_bytes = 9;
+  optional uint64 storage_available_bytes = 10;
+  uint64 maximum_memory_mib = 11;
+  uint32 maximum_virtual_cpu_count = 12;
+  uint32 maximum_virtual_machines = 13;
+  bool firmware_available = 14;
+  bool images_truncated = 15;
+}
+
+message NodeImage {
+  string file = 1;
+  uint64 file_size_bytes = 2;
+  string last_modified_at = 3;
+  bool qcow2_header_valid = 4;
+  optional uint64 virtual_size_bytes = 5;
+}
+
+message NodeTool {
+  string name = 1;
+  bool available = 2;
+}
+
+message AdoptionCandidatesRequest {}
+
+message AdoptionCandidate {
+  string name = 1;
+  string uuid = 2;
+  VirtualMachineState state = 3;
+  bool persistent = 4;
+  bool eligible = 5;
+  string reason = 6;
+  bool config_only = 7;
+}
+
+message AdoptionCandidatesReply {
+  bool enabled = 1;
+  repeated AdoptionCandidate candidates = 2;
+}
+
+message AdoptionPreviewReply {
+  AdoptionCandidate candidate = 1;
+  string configuration_fingerprint = 2;
+  uint32 persistent_virtual_cpu_count = 3;
+  uint64 persistent_memory_mib = 4;
+  bool full_eligible = 5;
+  string full_reason = 6;
+  string storage_fingerprint = 7;
+  repeated AdoptionStorageResource storage = 8;
+}
+
+message AdoptionStorageResource {
+  string target = 1;
+  string file = 2;
+  string kind = 3;
+  bool managed = 4;
+  bool can_resize = 5;
+  string reason = 6;
+}
+
+message AdoptVirtualMachineRequest {
+  string name = 1;
+  string uuid = 2;
+  string configuration_fingerprint = 3;
+  bool full = 4;
+  string storage_fingerprint = 5;
+}
+
+message AgentCapabilitiesReply {
+  string agent_id = 1;
+  uint32 protocol_version = 2;
+  bool provisioning_receipts = 3;
+  bool expected_uuid_delete = 4;
+  bool image_transfer = 5;
+}
+
+message ProvisioningReceiptRequest {
+  string creation_id = 1;
+  string expected_agent_id = 2;
+}
+
+message TerminateCreationRequest {
+  string creation_id = 1;
+  string expected_agent_id = 2;
+  string name = 3;
+  string expected_uuid = 4;
+  string request_fingerprint = 5;
+}
+
+// A durable receipt, not proof that a guest applied its network configuration.
+message ProvisioningReceiptReply {
+  string creation_id = 1;
+  string uuid = 2;
+  string name = 3;
+  string request_fingerprint = 4;
+  string agent_id = 5;
+  string state = 6;
+  bool can_release = 7;
+  uint32 attempt = 8;
+  string delete_id = 9;
+}
+
+message ProvisioningEvidenceReply {
+  ProvisioningReceiptReply receipt = 1;
+  VirtualMachine virtual_machine = 2;
+  bool managed_domain_verified = 3;
+  bool creation_marker_verified = 4;
+  string mac = 5;
+  string bridge = 6;
+  string address = 7;
+}
+
+message ImageUploadMetadata {
+  string upload_id = 1;
+  string version_id = 2;
+  string expected_agent_id = 3;
+  int64 physical_size_bytes = 4;
+  string sha256 = 5;
+  string attempt_id = 6;
+  uint64 virtual_size_bytes = 7;
+}
+
+message InspectImagePathRequest {
+  string expected_agent_id = 1;
+  // Omit to discover only the configured image directory.
+  optional string path = 2;
+}
+
+message InspectImagePathReply {
+  string agent_id = 1;
+  string directory = 2;
+  string file_name = 3;
+  int64 size_bytes = 4;
+  int64 virtual_size_bytes = 5;
+  string sha256 = 6;
+}
+
+message ImageTransferReceiptRequest {
+  string upload_id = 1;
+  string expected_agent_id = 2;
+  bool reconcile = 3;
+  // Required for abort: fences this exact immutable attempt even when Begin never persisted a receipt.
+  ImageUploadMetadata metadata = 4;
+  optional string existing_file_name = 5;
+}
+
+message RegisterExistingImageRequest {
+  ImageUploadMetadata metadata = 1;
+  string file_name = 2;
+}
+
+message VerifyImageReplicaRequest {
+  string version_id = 1;
+  string expected_agent_id = 2;
+  string sha256 = 3;
+  string file_name = 4;
+}
+
+message ImageTransferReceiptReply {
+  string upload_id = 1;
+  string version_id = 2;
+  string agent_id = 3;
+  string request_fingerprint = 4;
+  string state = 5;
+  string file_name = 6;
+  int64 physical_size_bytes = 7;
+  uint64 virtual_size_bytes = 8;
+  string sha256 = 9;
+  int64 bytes_written = 10;
+  string file_identity = 11;
+  string validation_version = 12;
+  string attempt_id = 13;
+  bool publication_intent = 14;
+  int64 reserved_bytes = 15;
+}
+
+message VirtualMachineNetworkRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message VirtualMachineNetworkReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string mac = 4;
+  string bridge = 5;
+  string guest_agent = 6;
+  repeated GuestNetworkInterface interfaces = 7;
+  int64 observed_at_unix_ms = 8;
+}
+
+message GuestNetworkInterface {
+  string name = 1;
+  string mac = 2;
+  repeated string addresses = 3;
+}

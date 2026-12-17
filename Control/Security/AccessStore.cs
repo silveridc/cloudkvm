@@ -1,5 +1,5 @@
-using Kvm.Persistence;
-using Kvm.Persistence.Entities;
+using Control.Data.Context;
+using Control.Data.Entity;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
@@ -100,7 +100,7 @@ public sealed record UpdateAdminUserInput(
     public IReadOnlyList<string>? ImageVersionIds { get; init; }
 }
 
-public sealed partial class AccessStore(Database database, IOptions<AccessOptions> options)
+public sealed partial class AccessStore(ControlDatabase database, IOptions<AccessOptions> options) : IAdminSessionAuthenticator
 {
     private const int _passwordIterations = 600000;
     private const int _lockoutThreshold = 5;
@@ -112,15 +112,15 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         BootstrapSettings bootstrap = ValidateBootstrap(options.Value);
-        await database.MigrateControlAsync(cancellationToken);
+        await database.MigrateAsync(cancellationToken);
         if (bootstrap.UserName is null)
         {
             return;
         }
 
-        await using KvmDbContext context = database.CreateContext();
+        await using ControlDbContext context = database.CreateContext();
         await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await LockAccessAsync(context, cancellationToken);
+        await context.LockAccessAsync(cancellationToken);
         if (!await context.AdminUsers.AnyAsync(cancellationToken))
         {
             DateTime now = DateTime.UtcNow;
@@ -156,7 +156,7 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
         }
 
         string hash = HashToken(token);
-        await using KvmDbContext context = database.CreateContext();
+        await using ControlDbContext context = database.CreateContext();
         await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         DateTime now = DateTime.UtcNow;
         AdminSessionRow? session = await context.AdminSessions.AsNoTracking()
@@ -189,10 +189,10 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
     {
         string target = SafeLoginTarget(userName);
         string normalizedUserName = TryNormalizeLoginUserName(userName);
-        await using KvmDbContext context = database.CreateContext();
+        await using ControlDbContext context = database.CreateContext();
         await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await LockAccessAsync(context, cancellationToken);
-        AdminDbUser? user = await FindUserAsync(context, normalizedUserName, true, cancellationToken, true);
+        await context.LockAccessAsync(cancellationToken);
+        AdminDbUser? user = await FindUserAsync(context, normalizedUserName, true, cancellationToken);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         if (user is null)
         {
@@ -248,7 +248,7 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
         await InTransactionAsync(
             async context =>
         {
-            AdminDbUser? current = actor.Id == "legacy-token" ? null : await FindUserAsync(context, actor.Id, false, cancellationToken, true);
+            AdminDbUser? current = await FindUserAsync(context, actor.Id, false, cancellationToken);
             if (current is not null)
             {
                 context.AdminSessions.RemoveRange(await context.AdminSessions
@@ -265,9 +265,19 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
             cancellationToken);
     }
 
+    public async Task<AdminUserResponse?> GetUserAsync(string id, CancellationToken cancellationToken = default)
+    {
+        string key = ValidateId(id);
+        await using ControlDbContext context = database.CreateContext();
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        AdminDbUser? user = await FindUserAsync(context, key, false, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return user?.ToResponse();
+    }
+
     public async Task<IReadOnlyList<AdminUserResponse>> ListUsersAsync(CancellationToken cancellationToken = default)
     {
-        await using KvmDbContext context = database.CreateContext();
+        await using ControlDbContext context = database.CreateContext();
         await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         List<AdminUserRow> rows = await context.AdminUsers.AsNoTracking()
             .OrderBy(row => row.UserName).ThenBy(row => row.Id).ToListAsync(cancellationToken);
@@ -325,7 +335,7 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
             },
                 cancellationToken);
         }
-        catch (Exception exception) when (Database.IsUniqueViolation(exception))
+        catch (Exception exception) when (ControlDatabase.IsUniqueViolation(exception))
         {
             throw Conflict("The user name is already in use.");
         }
@@ -353,7 +363,7 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
                 async context =>
             {
                 await EnsureAccessActorAsync(context, actor, cancellationToken);
-                AdminDbUser current = await FindUserAsync(context, key, false, cancellationToken, true) ?? throw NotFound("The administrator account was not found.");
+                AdminDbUser current = await FindUserAsync(context, key, false, cancellationToken) ?? throw NotFound("The administrator account was not found.");
                 if (revision < 1)
                 {
                     throw Validation("revision must be positive.");
@@ -394,6 +404,12 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
                     throw Conflict("The account changed; reload it and try again.");
                 }
 
+                // Clear the stale user before tracking dependent scope and session changes.
+                foreach (AdminUserRow tracked in context.AdminUsers.Local.Where(row => row.Id == key).ToArray())
+                {
+                    context.Entry(tracked).State = EntityState.Detached;
+                }
+
                 if (password is not null || !enabled)
                 {
                     context.AdminSessions.RemoveRange(await context.AdminSessions
@@ -401,11 +417,6 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
                 }
 
                 await SaveRoleAndScopesAsync(context, key, role, scopes, cancellationToken);
-                foreach (AdminUserRow tracked in context.AdminUsers.Local.Where(row => row.Id == key).ToArray())
-                {
-                    context.Entry(tracked).State = EntityState.Detached;
-                }
-
                 await context.SaveChangesAsync(cancellationToken);
                 AdminUserResponse response = (await FindUserAsync(context, key, false, cancellationToken))!.ToResponse();
                 await WriteAccountAuditAsync(context, actor, "access.user.update", key, correlationId, current.ToResponse(), response, cancellationToken, password is not null);
@@ -413,7 +424,7 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
             },
                 cancellationToken);
         }
-        catch (Exception exception) when (Database.IsUniqueViolation(exception))
+        catch (Exception exception) when (ControlDatabase.IsUniqueViolation(exception))
         {
             throw Conflict("The user name is already in use.");
         }
@@ -427,7 +438,7 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
             async context =>
         {
             await EnsureAccessActorAsync(context, actor, cancellationToken);
-            AdminDbUser current = await FindUserAsync(context, key, false, cancellationToken, true) ?? throw NotFound("The administrator account was not found.");
+            AdminDbUser current = await FindUserAsync(context, key, false, cancellationToken) ?? throw NotFound("The administrator account was not found.");
             if (revision < 1)
             {
                 throw Validation("revision must be positive.");
@@ -455,67 +466,47 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
                 throw Conflict("The account changed; reload it and try again.");
             }
 
-            await WriteAccountAuditAsync(context, actor, "access.user.delete", key, correlationId, current.ToResponse(), new { deleted = true }, cancellationToken);
+            await WriteAccountAuditAsync(context, actor, "access.user.delete", key, correlationId, current.ToResponse(), new DeletedResponse(), cancellationToken);
             return true;
         },
             cancellationToken);
     }
 
-    private async Task<T> InTransactionAsync<T>(Func<KvmDbContext, Task<T>> action, CancellationToken cancellationToken)
+    private async Task<T> InTransactionAsync<T>(Func<ControlDbContext, Task<T>> action, CancellationToken cancellationToken)
     {
-        await using KvmDbContext context = database.CreateContext();
+        await using ControlDbContext context = database.CreateContext();
         await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await LockAccessAsync(context, cancellationToken);
+
+        // All access writers take this lock before the first consistent read establishes the InnoDB snapshot.
+        await context.LockAccessAsync(cancellationToken);
         T result = await action(context);
         await transaction.CommitAsync(cancellationToken);
         return result;
     }
 
-    private static async Task EnsureAccessActorAsync(KvmDbContext context, AdminActor actor, CancellationToken cancellationToken)
+    private static async Task EnsureAccessActorAsync(ControlDbContext context, AdminActor actor, CancellationToken cancellationToken)
     {
         if (!actor.Can("access.manage"))
         {
             throw Forbidden("Permission denied.");
         }
 
-        if (actor.Id == "legacy-token")
-        {
-            return;
-        }
-
-        AdminDbUser? current = await FindUserAsync(context, actor.Id, false, cancellationToken, true);
+        AdminDbUser? current = await FindUserAsync(context, actor.Id, false, cancellationToken);
         if (current is null || !current.Enabled || !current.ToActor().Can("access.manage"))
         {
             throw Forbidden("Permission denied.");
         }
     }
 
-    private static async Task LockAccessAsync(KvmDbContext context, CancellationToken cancellationToken)
+    private static async Task<AdminDbUser?> FindUserAsync(ControlDbContext context, string key, bool byUserName, CancellationToken cancellationToken)
     {
-        await context.AccessLocks.FromSqlRaw("SELECT * FROM kvm_admin_access_lock WHERE id = 1 FOR UPDATE")
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    private static async Task<AdminDbUser?> FindUserAsync(KvmDbContext context, string key, bool byUserName, CancellationToken cancellationToken, bool forUpdate = false)
-    {
-        AdminUserRow? user;
-        if (forUpdate)
-        {
-            user = byUserName
-                ? await context.AdminUsers.FromSqlInterpolated($"SELECT * FROM kvm_admin_users WHERE user_name = {key} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
-                : await context.AdminUsers.FromSqlInterpolated($"SELECT * FROM kvm_admin_users WHERE id = {key} FOR UPDATE").SingleOrDefaultAsync(cancellationToken);
-        }
-        else
-        {
-            user = byUserName
-                ? await context.AdminUsers.SingleOrDefaultAsync(row => row.UserName == key, cancellationToken)
-                : await context.AdminUsers.SingleOrDefaultAsync(row => row.Id == key, cancellationToken);
-        }
-
+        AdminUserRow? user = byUserName
+            ? await context.AdminUsers.SingleOrDefaultAsync(row => row.UserName == key, cancellationToken)
+            : await context.AdminUsers.SingleOrDefaultAsync(row => row.Id == key, cancellationToken);
         return user is null ? null : await ReadUserAsync(context, user, cancellationToken);
     }
 
-    private static async Task<AdminDbUser> ReadUserAsync(KvmDbContext context, AdminUserRow user, CancellationToken cancellationToken)
+    private static async Task<AdminDbUser> ReadUserAsync(ControlDbContext context, AdminUserRow user, CancellationToken cancellationToken)
     {
         AdminUserRoleRow? mapping = await context.AdminUserRoles.SingleOrDefaultAsync(row => row.UserId == user.Id, cancellationToken);
         AdminRoleRow? customRole = mapping is null ? null : await context.AdminRoles.SingleOrDefaultAsync(row => row.Id == mapping.CustomRoleId, cancellationToken);
@@ -566,14 +557,14 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
         };
     }
 
-    private static Task<int> EnabledAdministratorCountAsync(KvmDbContext context, CancellationToken cancellationToken)
+    private static Task<int> EnabledAdministratorCountAsync(ControlDbContext context, CancellationToken cancellationToken)
     {
         return context.AdminUsers.CountAsync(
             row => row.Role == "administrator" && row.Enabled && !context.AdminUserRoles.Any(mapping => mapping.UserId == row.Id),
             cancellationToken);
     }
 
-    private static Task WriteLoginAuditAsync(KvmDbContext context, string target, string outcome, string? correlationId, CancellationToken cancellationToken)
+    private static Task WriteLoginAuditAsync(ControlDbContext context, string target, string outcome, string? correlationId, CancellationToken cancellationToken)
     {
         return AuditWriter.WriteAsync(
             context,
@@ -581,14 +572,16 @@ public sealed partial class AccessStore(Database database, IOptions<AccessOption
             cancellationToken);
     }
 
-    private static Task WriteAccountAuditAsync(KvmDbContext context, AdminActor actor, string action, string target, string? correlationId, object? before, object? after, CancellationToken cancellationToken, bool passwordChanged = false)
+    private static Task WriteAccountAuditAsync(ControlDbContext context, AdminActor actor, string action, string target, string? correlationId, object? before, object? after, CancellationToken cancellationToken, bool passwordChanged = false)
     {
-        string changes = JsonSerializer.Serialize(new { before, after, passwordChanged }, _json);
+        string changes = JsonSerializer.Serialize(new AccountAuditPayload(before, after, passwordChanged), _json);
         return AuditWriter.WriteAsync(
             context,
             new AuditEntry(actor.Id, actor.UserName, action, target, "succeeded", CorrelationId: CorrelationId(correlationId), Changes: changes),
             cancellationToken);
     }
+
+    private sealed record AccountAuditPayload(object? Before, object? After, bool PasswordChanged);
 
     private static DateTimeOffset Utc(DateTime value)
     {

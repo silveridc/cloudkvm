@@ -1,6 +1,7 @@
 namespace Control.Model.Response;
 
-/// <summary>虚拟机配置：持久值来自域定义（dumpxml --inactive），运行值来自 dominfo，关机时待下次开机生效；系统盘只报相对文件名，不暴露宿主机路径。</summary>
+// Persistent values come from dumpxml --inactive; live values come from dominfo.
+// Offline changes take effect on the next boot. Disk files are relative names, never host paths.
 public sealed record VirtualMachineConfigResponse(
     string Name,
     VirtualMachineState State,
@@ -9,4 +10,6 @@ public sealed record VirtualMachineConfigResponse(
     ulong PersistentMemoryMiB,
     uint LiveVirtualCpuCount,
     ulong LiveMemoryMiB,
-    VirtualMachineSystemDiskResponse SystemDisk);
+    VirtualMachineSystemDiskResponse? SystemDisk,
+    bool ConfigOnly = false,
+    bool FullAdopted = false);

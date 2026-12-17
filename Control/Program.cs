@@ -1,6 +1,14 @@
-using Control.Areas.Admin;
+using Control.Data.Context;
+using Control.Images;
 using Control.Interface;
+using Control.Ipam;
+using Control.Middlewares;
+using Control.Resources;
+using Control.Security;
 using Control.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.OpenApi;
 using StackExchange.Redis;
 using System.Text.Encodings.Web;
@@ -18,13 +26,39 @@ public static class Program
         IServiceCollection services = builder.Services;
 
         services.AddCors();
+        services.AddOptions<AccessOptions>().BindConfiguration(AccessOptions.SectionName);
+        IDataProtectionBuilder protection = services.AddDataProtection().SetApplicationName("KvmControl.Control");
+        string? keyDirectory = builder.Configuration["DataProtection:KeyDirectory"];
+        if (string.IsNullOrWhiteSpace(keyDirectory) && !builder.Environment.IsDevelopment())
+        {
+            throw new InvalidOperationException("DataProtection:KeyDirectory is required outside Development; keep these keys with the management database.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(keyDirectory))
+        {
+            protection.PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+        }
+
+        services.AddSingleton(_ => DatabaseConfiguration.Create(
+            builder.Configuration.GetConnectionString("MySql")));
+        services.AddSingleton<AccessStore>();
+        services.AddSingleton<IAdminSessionAuthenticator>(provider => provider.GetRequiredService<AccessStore>());
+        services.AddSingleton<AuditWriter>();
+        services.AddSingleton<ManagementAuditFilter>();
+        services.AddSingleton<ResourceStore>();
+        services.AddOptions<IpamOptions>().BindConfiguration(IpamOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<ImageArtifactOptions>().BindConfiguration(ImageArtifactOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton<ImageArtifactStore>();
+        services.AddSingleton<IpamStore>();
+        services.AddSingleton<VmCreationCoordinator>();
+        services.AddSingleton<NodeConnectionCheck>();
+        services.AddSingleton<NodeRegistry>();
+        services.AddSingleton<INodeRegistry>(provider => provider.GetRequiredService<NodeRegistry>());
+        services.AddHostedService(provider => provider.GetRequiredService<NodeRegistry>());
 
         services
             .AddOptions<ClustersOptions>()
             .BindConfiguration(ClustersOptions.SectionName);
-        services
-            .AddOptions<ManagementApiOptions>()
-            .BindConfiguration(ManagementApiOptions.SectionName);
         services
             .AddOptions<CacheOptions>()
             .BindConfiguration(CacheOptions.SectionName);
@@ -42,7 +76,8 @@ public static class Program
             options.Dsn = "https://99d741d8dda945e9ed3f0a4d226576ad@sentry.silveridc.cn/19";
             options.TracesSampleRate = 1D;
             options.SendDefaultPii = true;
-            //options.Debug = true;
+
+            // options.Debug = true;
             options.AutoSessionTracking = true;
         });
 
@@ -63,8 +98,10 @@ public static class Program
             {
                 throw new InvalidOperationException("ConnectionStrings:Redis is required outside the Development environment.");
             }
+
             services.AddDistributedMemoryCache();
         }
+
         // Singleton
         services
             .AddSingleton<ControlInstance>()
@@ -73,13 +110,62 @@ public static class Program
             .AddSingleton<VncConsoleProxy>()
             .AddSingleton<OperationCache>()
             .AddSingleton<OperationQueue>()
-            .AddSingleton<MetricsStore>();
+            .AddSingleton<MetricsStore>()
+            .AddSingleton<MetricsHistoryStore>()
+            .AddSingleton<OperationSubmissionService>();
+
+        // Scoped
+        services
+            .AddScoped<AdminAccessService>()
+            .AddScoped<AgentCapabilityService>()
+            .AddScoped<ClusterManagementService>()
+            .AddScoped<ImageManagementService>()
+            .AddScoped<IpamManagementService>()
+            .AddScoped<MetricsHistoryService>()
+            .AddScoped<NetworkManagementService>()
+            .AddScoped<OperationQueryService>()
+            .AddScoped<ProvisioningService>()
+            .AddScoped<ResourceDirectoryService>()
+            .AddScoped<VirtualMachineMetadataService>()
+            .AddScoped<VmNetworkService>();
 
         services
             .AddHostedService<VncConsoleTicketCleanupService>()
             .AddHostedService<ControlInstanceHeartbeatService>()
             .AddHostedService<MetricsPollingService>()
             .AddHostedService<OperationWorker>();
+
+        services.AddAuthentication(options =>
+        {
+            options.DefaultScheme = AdminAuthenticationDefaults.Scheme;
+            options.DefaultAuthenticateScheme = AdminAuthenticationDefaults.Scheme;
+            options.DefaultChallengeScheme = AdminAuthenticationDefaults.Scheme;
+            options.DefaultForbidScheme = AdminAuthenticationDefaults.Scheme;
+        })
+            .AddScheme<AuthenticationSchemeOptions, AdminBearerAuthenticationHandler>(AdminAuthenticationDefaults.Scheme, _ => { });
+        services.AddSingleton<IAuthorizationPolicyProvider, AdminAuthorizationPolicyProvider>();
+        services.AddSingleton<IAuthorizationHandler, AdminPermissionAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationHandler, AdminSuperAdminAuthorizationHandler>();
+        services.AddAuthorization();
+
+        services.Configure<RouteOptions>(options =>
+        {
+            options.LowercaseUrls = true;
+        });
+
+        services.AddApiVersioning(options =>
+        {
+            options.DefaultApiVersion = new ApiVersion(1, 0);
+            options.AssumeDefaultVersionWhenUnspecified = true;
+            options.ReportApiVersions = true;
+            options.ApiVersionReader = new UrlSegmentApiVersionReader();
+        })
+            .AddMvc()
+            .AddApiExplorer(options =>
+            {
+                options.GroupNameFormat = "'v'VVV";
+                options.SubstituteApiVersionInUrl = true;
+            });
 
         // Register Swagger services
         services.AddEndpointsApiExplorer();
@@ -88,13 +174,27 @@ public static class Program
             options.SwaggerDoc("v1", new OpenApiInfo
             {
                 Title = "Api v1",
-                Version = "v1"
+                Version = "v1",
+            });
+            options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+            {
+                Description = "Bearer token authentication. Example: Bearer {token}",
+                Name = "Authorization",
+                In = ParameterLocation.Header,
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "Opaque",
+            });
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = [],
             });
         });
 
         services.AddControllers(options =>
         {
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+            options.Filters.AddService<ManagementAuditFilter>();
         })
             .ConfigureApiBehaviorOptions(options =>
             {
@@ -119,6 +219,11 @@ public static class Program
             });
 
         WebApplication app = builder.Build();
+        await app.Services.GetRequiredService<AccessStore>().InitializeAsync(app.Lifetime.ApplicationStopping);
+        await app.Services.GetRequiredService<ResourceStore>().InitializeAsync(app.Lifetime.ApplicationStopping);
+        await app.Services.GetRequiredService<ImageArtifactStore>().InitializeAsync(app.Lifetime.ApplicationStopping);
+        await app.Services.GetRequiredService<IpamStore>().InitializeAsync(app.Lifetime.ApplicationStopping);
+        await app.Services.GetRequiredService<NodeRegistry>().RefreshAsync(app.Lifetime.ApplicationStopping);
 
         string[] supportedCultures = ["zh-CN", "en-US"];
         app.UseRequestLocalization(new RequestLocalizationOptions()
@@ -130,16 +235,31 @@ public static class Program
         {
             options.SwaggerEndpoint("/swagger/v1/swagger.json", "Api v1");
         });
+        app.UseRouting();
         app.UseCors();
         app.UseHttpsRedirection();
         app.UseWebSockets();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = context =>
+            {
+                if (context.Context.Request.Path.StartsWithSegments("/ui"))
+                {
+                    context.Context.Response.Headers.CacheControl = context.File.Name == "index.html"
+                        ? "no-store"
+                        : "public, max-age=3600";
+                }
+            },
+        });
 
         // Custom business middleware runs after Swagger
         app.UseMiddleware<ApiResponseMiddleware>();
-        app.UseMiddleware<ManagementApiAuthenticationMiddleware>();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseMiddleware<AdminRequestGuardMiddleware>();
 
         app.MapControllers();
+        app.MapGet("/ui", () => Results.Redirect("/ui/index.html"));
         app.Map("/api/v1/consoles", async (HttpContext context, VncConsoleProxy proxy) => await proxy.ProxyAsync(context));
 
         await app.RunAsync();

@@ -1,11 +1,9 @@
+using Control.Model;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Control.Model;
-using Control.Model.Response;
 
 namespace Control.Services;
 
-/// <summary>操作的可序列化缓存快照，Result 以 JSON 元素保存。</summary>
 public sealed record OperationCacheEntry(
     string Id,
     string IdempotencyKey,
@@ -18,11 +16,16 @@ public sealed record OperationCacheEntry(
     string? GrpcStatusCode,
     string? Error,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt)
+    DateTimeOffset? CompletedAt,
+    OperationActorMetadata? Actor = null,
+    string? CorrelationId = null,
+    string? Target = null,
+    DateTimeOffset? StartedAt = null,
+    IReadOnlyList<OperationStageStart>? Stages = null)
 {
     private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     public static OperationCacheEntry From(ControlOperation operation)
@@ -39,18 +42,25 @@ public sealed record OperationCacheEntry(
             operation.GrpcStatusCode,
             operation.Error,
             operation.CreatedAt,
-            operation.CompletedAt);
+            operation.CompletedAt,
+            operation.Actor,
+            operation.CorrelationId,
+            operation.Target,
+            operation.StartedAt,
+            operation.Stages);
     }
 
     public ControlOperation ToOperation()
     {
-        return new ControlOperation(Id, IdempotencyKey, Fingerprint, Type, Node, OwnerId, CreatedAt)
+        return new ControlOperation(Id, IdempotencyKey, Fingerprint, Type, Node, OwnerId, CreatedAt, Actor, CorrelationId, Target)
         {
             Status = Status,
             Result = Result,
             GrpcStatusCode = GrpcStatusCode,
             Error = Error,
-            CompletedAt = CompletedAt
+            StartedAt = StartedAt,
+            CompletedAt = CompletedAt,
+            Stages = Stages ?? [],
         };
     }
 }

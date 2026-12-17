@@ -1,9 +1,8 @@
 namespace Cluster.Services;
 
-/// <summary>VM 的受管系统盘（仅暴露相对文件名，不含宿主路径）。</summary>
-public sealed record VirshVirtualMachineSystemDisk(string File, ulong SizeGiB);
+// Exposes only a relative file name, never the host path.
+public sealed record VirshVirtualMachineSystemDisk(string File, ulong SizeGiB, string Target = "vda", bool CanResize = true, string ResizeReason = "", bool Adopted = false);
 
-/// <summary>VM 的持久与运行配置快照。</summary>
 public sealed record VirshVirtualMachineConfig(
     string Name,
     VirshVirtualMachineState State,
@@ -12,9 +11,11 @@ public sealed record VirshVirtualMachineConfig(
     ulong PersistentMemoryMiB,
     uint LiveVirtualCpuCount,
     ulong LiveMemoryMiB,
-    VirshVirtualMachineSystemDisk SystemDisk);
+    VirshVirtualMachineSystemDisk? SystemDisk,
+    bool ConfigOnly = false,
+    bool FullAdopted = false);
 
-/// <summary>配置更新的结果；persistent/live 两个维度各自表达是否生效。</summary>
+// Persistent and live changes report success independently.
 public sealed record VirshVirtualMachineConfigUpdate(
     bool PersistentApplied,
     bool LiveApplied,

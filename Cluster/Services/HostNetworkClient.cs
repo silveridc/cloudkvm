@@ -1,15 +1,16 @@
+using Cluster.Interface;
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Cluster.Interface;
 
 namespace Cluster.Services;
 
+// Mutations are restricted to managed resources and configured allowlists.
 public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> options) : IHostNetworkClient
 {
-    private const string NatTable = "kvmcontrol";
-    private const int CommandTimeoutSeconds = 30;
+    private const string _natTable = "kvmcontrol";
+    private const int _commandTimeoutSeconds = 30;
     private readonly SemaphoreSlim _natLock = new(1, 1);
     private static readonly Regex _interfaceNamePattern = new("^[A-Za-z0-9_.-]{1,15}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex _natCommentPattern = new("^kvmcontrol:(?<id>[a-f0-9]{32}):(?<protocol>tcp|udp):(?<listenAddress>[^:]+):(?<listenPort>\\d+):(?<targetAddress>[^:]+):(?<targetPort>\\d+)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -21,6 +22,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
         return bridges.OrderBy(bridge => bridge.Name, StringComparer.Ordinal).ToArray();
     }
 
+    // Validate name and port allowlists before creation; partial setup rolls back the bridge.
     public async Task<HostBridge> CreateBridgeAsync(string name, HostBridgeType type, IReadOnlyList<string> ports, CancellationToken cancellationToken)
     {
         ValidateManagedBridgeName(name);
@@ -36,6 +38,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
                     {
                         await RunAsync("ip", ["link", "set", "dev", port, "master", name], cancellationToken);
                     }
+
                     await RunAsync("ip", ["link", "set", "dev", name, "alias", "kvmcontrol"], cancellationToken);
                     await RunAsync("ip", ["link", "set", "dev", name, "up"], cancellationToken);
                 }
@@ -44,6 +47,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
                     await RunAsync("ip", ["link", "delete", "dev", name, "type", "bridge"], CancellationToken.None);
                     throw;
                 }
+
                 break;
             case HostBridgeType.OpenVSwitch:
                 await RunAsync("ovs-vsctl", ["add-br", name], cancellationToken);
@@ -54,6 +58,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
                     {
                         await RunAsync("ovs-vsctl", ["add-port", name, port], cancellationToken);
                     }
+
                     await RunAsync("ip", ["link", "set", "dev", name, "up"], cancellationToken);
                 }
                 catch
@@ -61,6 +66,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
                     await RunAsync("ovs-vsctl", ["del-br", name], CancellationToken.None);
                     throw;
                 }
+
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(type), type, null);
@@ -76,14 +82,16 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
         {
             throw new InvalidOperationException("Bridge is not managed by KvmControl.");
         }
+
         await (type switch
         {
             HostBridgeType.Linux => RunAsync("ip", ["link", "delete", "dev", name, "type", "bridge"], cancellationToken),
             HostBridgeType.OpenVSwitch => RunAsync("ovs-vsctl", ["del-br", name], cancellationToken),
-            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
         });
     }
 
+    // The three nft entries share one ID; expose each forwarding rule only once.
     public async Task<IReadOnlyList<HostNatRule>> ListNatRulesAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<NatRuleEntry> entries = await GetNatRuleEntriesAsync(cancellationToken);
@@ -94,6 +102,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
             .ToArray();
     }
 
+    // Serialize table setup and three-rule creation; roll back DNAT if later entries fail.
     public async Task<HostNatRule> CreateNatRuleAsync(string protocol, string listenAddress, ushort listenPort, string targetAddress, ushort targetPort, CancellationToken cancellationToken)
     {
         ValidateProtocol(protocol);
@@ -108,11 +117,11 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
         try
         {
             await EnsureNatTableAsync(cancellationToken);
-            await RunAsync("nft", ["add", "rule", "ip", NatTable, "prerouting", "ip", "daddr", listenAddress, protocol, "dport", listenPort.ToString(), "dnat", "to", $"{targetAddress}:{targetPort}", "comment", comment], cancellationToken);
+            await RunAsync("nft", ["add", "rule", "ip", _natTable, "prerouting", "ip", "daddr", listenAddress, protocol, "dport", listenPort.ToString(), "dnat", "to", $"{targetAddress}:{targetPort}", "comment", comment], cancellationToken);
             try
             {
-                await RunAsync("nft", ["add", "rule", "ip", NatTable, "forward", "ip", "daddr", targetAddress, protocol, "dport", targetPort.ToString(), "accept", "comment", comment], cancellationToken);
-                await RunAsync("nft", ["add", "rule", "ip", NatTable, "postrouting", "ip", "daddr", targetAddress, protocol, "dport", targetPort.ToString(), "masquerade", "comment", comment], cancellationToken);
+                await RunAsync("nft", ["add", "rule", "ip", _natTable, "forward", "ip", "daddr", targetAddress, protocol, "dport", targetPort.ToString(), "accept", "comment", comment], cancellationToken);
+                await RunAsync("nft", ["add", "rule", "ip", _natTable, "postrouting", "ip", "daddr", targetAddress, protocol, "dport", targetPort.ToString(), "masquerade", "comment", comment], cancellationToken);
             }
             catch
             {
@@ -139,7 +148,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
         {
             if (entry.Rule.Id == id)
             {
-                await RunAsync("nft", ["delete", "rule", "ip", NatTable, entry.Chain, "handle", entry.Handle.ToString()], cancellationToken);
+                await RunAsync("nft", ["delete", "rule", "ip", _natTable, entry.Chain, "handle", entry.Handle.ToString()], cancellationToken);
             }
         }
     }
@@ -161,6 +170,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
             {
                 continue;
             }
+
             CommandResult portsResult = await TryRunAsync("bridge", ["--json", "link", "show", "master", name], cancellationToken);
             string[] ports = portsResult.ExitCode == 0
                 ? GetInterfaceNames(portsResult.StandardOutput)
@@ -187,6 +197,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
             {
                 continue;
             }
+
             CommandResult portsResult = await TryRunAsync("ovs-vsctl", ["list-ports", name], cancellationToken);
             CommandResult linkResult = await TryRunAsync("ip", ["--json", "link", "show", "dev", name], cancellationToken);
             bool up = linkResult.ExitCode == 0 && IsLinkUp(linkResult.StandardOutput);
@@ -196,22 +207,21 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
         return bridges;
     }
 
-    /// <summary>确保受管 nft 表存在，并收敛 forward 链的 policy 与定向隔离规则。</summary>
     private async Task EnsureNatTableAsync(CancellationToken cancellationToken)
     {
-        CommandResult table = await TryRunAsync("nft", ["list", "table", "ip", NatTable], cancellationToken);
+        CommandResult table = await TryRunAsync("nft", ["list", "table", "ip", _natTable], cancellationToken);
         if (table.ExitCode != 0)
         {
-            await RunAsync("nft", ["add", "table", "ip", NatTable], cancellationToken);
+            await RunAsync("nft", ["add", "table", "ip", _natTable], cancellationToken);
             try
             {
-                await RunAsync("nft", ["add", "chain", "ip", NatTable, "prerouting", "{", "type", "nat", "hook", "prerouting", "priority", "dstnat;", "policy", "accept;", "}"], cancellationToken);
-                await RunAsync("nft", ["add", "chain", "ip", NatTable, "postrouting", "{", "type", "nat", "hook", "postrouting", "priority", "srcnat;", "policy", "accept;", "}"], cancellationToken);
-                await RunAsync("nft", ["add", "chain", "ip", NatTable, "forward", "{", "type", "filter", "hook", "forward", "priority", "filter;", "policy", "accept;", "}"], cancellationToken);
+                await RunAsync("nft", ["add", "chain", "ip", _natTable, "prerouting", "{", "type", "nat", "hook", "prerouting", "priority", "dstnat;", "policy", "accept;", "}"], cancellationToken);
+                await RunAsync("nft", ["add", "chain", "ip", _natTable, "postrouting", "{", "type", "nat", "hook", "postrouting", "priority", "srcnat;", "policy", "accept;", "}"], cancellationToken);
+                await RunAsync("nft", ["add", "chain", "ip", _natTable, "forward", "{", "type", "filter", "hook", "forward", "priority", "filter;", "policy", "accept;", "}"], cancellationToken);
             }
             catch
             {
-                await RunAsync("nft", ["delete", "table", "ip", NatTable], CancellationToken.None);
+                await RunAsync("nft", ["delete", "table", "ip", _natTable], CancellationToken.None);
                 throw;
             }
         }
@@ -222,17 +232,16 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
 
     private async Task EnsureForwardChainPolicyAsync(CancellationToken cancellationToken)
     {
-        // policy 必须保持 accept：同一 hook 的多个 base chain 都会被求值且 drop 优先，
-        // 无条件 drop 会连宿主机自身链（Docker、libvirt 等）已放行的转发一起丢掉。
-        // 重复下发 chain 定义即更新 policy，可顺带修复旧版本建出的表。
-        await RunAsync("nft", ["add", "chain", "ip", NatTable, "forward", "{", "type", "filter", "hook", "forward", "priority", "filter;", "policy", "accept;", "}"], cancellationToken);
+        // Keep policy accept: all base chains on a hook run, and any drop wins.
+        // A blanket drop would discard forwarding allowed by Docker, libvirt or other host chains.
+        // Reapplying the definition also repairs policies created by older versions.
+        await RunAsync("nft", ["add", "chain", "ip", _natTable, "forward", "{", "type", "filter", "hook", "forward", "priority", "filter;", "policy", "accept;", "}"], cancellationToken);
     }
 
     private async Task EnsureForwardIsolationAsync(CancellationToken cancellationToken)
     {
-        // 不用整链 drop 实现隔离：先放行 conntrack DNAT 与 established/related，
-        // 再对直接进入受管 NAT 目标网段的新连接 drop；其余流量落回宿主机自身转发链。
-        // accept/drop 只结束本链的判定，不会绕过宿主机防火墙。
+        // Accept conntrack DNAT and established/related traffic, then isolate managed target CIDRs.
+        // Other traffic continues through the host's forwarding chains; accept here does not bypass them.
         List<(string Comment, string[] Arguments)> desired =
         [
             ("kvmcontrol:forward:dnat-accept", ["ct", "status", "dnat", "accept"]),
@@ -254,22 +263,23 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
             {
                 foreach (int handle in handles)
                 {
-                    await RunAsync("nft", ["delete", "rule", "ip", NatTable, "forward", "handle", handle.ToString()], cancellationToken);
+                    await RunAsync("nft", ["delete", "rule", "ip", _natTable, "forward", "handle", handle.ToString()], cancellationToken);
                 }
             }
         }
+
         foreach ((string comment, string[] arguments) in desired)
         {
             if (!existing.ContainsKey(comment))
             {
-                await RunAsync("nft", ["add", "rule", "ip", NatTable, "forward", .. arguments, "comment", comment], cancellationToken);
+                await RunAsync("nft", ["add", "rule", "ip", _natTable, "forward", .. arguments, "comment", comment], cancellationToken);
             }
         }
     }
 
     private async Task<Dictionary<string, List<int>>> GetForwardIsolationRuleHandlesAsync(CancellationToken cancellationToken)
     {
-        CommandResult result = await TryRunAsync("nft", ["--json", "--handle", "list", "chain", "ip", NatTable, "forward"], cancellationToken);
+        CommandResult result = await TryRunAsync("nft", ["--json", "--handle", "list", "chain", "ip", _natTable, "forward"], cancellationToken);
         if (result.ExitCode != 0)
         {
             throw new HostNetworkCommandException("nft", result.ExitCode, result.StandardError.Trim());
@@ -285,10 +295,12 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
             {
                 continue;
             }
+
             List<int> commentHandles = handles.TryGetValue(comment.GetString()!, out List<int>? list) ? list : [];
             commentHandles.Add(rule.GetProperty("handle").GetInt32());
             handles[comment.GetString()!] = commentHandles;
         }
+
         return handles;
     }
 
@@ -304,13 +316,14 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
         {
             return false;
         }
+
         normalized = $"{address}/{prefixLength}";
         return true;
     }
 
     private async Task<IReadOnlyList<NatRuleEntry>> GetNatRuleEntriesAsync(CancellationToken cancellationToken)
     {
-        CommandResult result = await TryRunAsync("nft", ["--json", "--handle", "list", "table", "ip", NatTable], cancellationToken);
+        CommandResult result = await TryRunAsync("nft", ["--json", "--handle", "list", "table", "ip", _natTable], cancellationToken);
         if (result.ExitCode != 0)
         {
             return [];
@@ -375,10 +388,12 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
                 {
                     return false;
                 }
+
                 using (JsonDocument document = JsonDocument.Parse(link.StandardOutput))
                 {
                     return document.RootElement.EnumerateArray().Any(item => item.TryGetProperty("ifalias", out JsonElement alias) && alias.GetString() == "kvmcontrol");
                 }
+
             case HostBridgeType.OpenVSwitch:
                 CommandResult ovs = await TryRunAsync("ovs-vsctl", ["get", "bridge", name, "external_ids:kvmcontrol"], cancellationToken);
                 return ovs.ExitCode == 0 && string.Equals(ovs.StandardOutput.Trim().Trim('"'), "managed", StringComparison.Ordinal);
@@ -404,6 +419,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
         {
             throw new ArgumentException("Bridge port count is invalid or contains duplicates.", nameof(ports));
         }
+
         HashSet<string> allowedPorts = options.Value.AllowedPorts.ToHashSet(StringComparer.Ordinal);
         foreach (string port in ports)
         {
@@ -480,7 +496,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
-            CreateNoWindow = true
+            CreateNoWindow = true,
         };
         foreach (string argument in arguments)
         {
@@ -488,7 +504,7 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
         }
 
         using Process process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Unable to start {fileName}.");
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(CommandTimeoutSeconds));
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(_commandTimeoutSeconds));
         using CancellationTokenSource linkedTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         Task<string> standardOutput = process.StandardOutput.ReadToEndAsync(linkedTokenSource.Token);
         Task<string> standardError = process.StandardError.ReadToEndAsync(linkedTokenSource.Token);
@@ -503,9 +519,10 @@ public sealed class HostNetworkClient(IOptions<Models.Options.NetworkOptions> op
                 process.Kill(true);
                 process.WaitForExit();
             }
+
             throw;
         }
+
         return new CommandResult(process.ExitCode, await standardOutput, await standardError);
     }
-
 }

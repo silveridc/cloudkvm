@@ -1,0 +1,14 @@
+.operation-timeline { border-block: 1px solid var(--app-border); padding-top: 16px; }
+.operation-timeline > p { margin: 8px 0 16px; font-size: 12px; line-height: 1.7; }
+.operation-stage { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: baseline; }
+.operation-stage span, .operation-interval { font-variant-numeric: tabular-nums; font-size: 12px; }
+.operation-interval { margin-top: 3px; overflow-wrap: anywhere; line-height: 1.7; }
+.operation-failure { color: var(--semi-color-danger); margin-top: 6px; }
+.operation-views { display: flex; flex-wrap: wrap; gap: 8px; }
+.operation-reference { overflow-wrap: anywhere; font-size: 12px; line-height: 1.6; display: block; }
+.operation-evidence { min-width: 0; overflow-wrap: anywhere; }
+.operation-evidence p { line-height: 1.7; margin: 0; }
+@media (max-width: 480px) {
+    .operation-evidence .operation-details { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .operation-evidence .operation-details dd { margin-bottom: 8px; }
+}

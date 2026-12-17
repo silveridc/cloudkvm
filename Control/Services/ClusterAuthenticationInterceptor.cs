@@ -3,10 +3,9 @@ using Grpc.Core.Interceptors;
 
 namespace Control.Services;
 
-/// <summary>集群 gRPC 客户端拦截器，为每个调用附加认证令牌请求头。</summary>
 public sealed class ClusterAuthenticationInterceptor(string token) : Interceptor
 {
-    private const string TokenHeader = "x-kvmcontrol-token";
+    private const string _tokenHeader = "authorization";
 
     public override AsyncDuplexStreamingCall<TRequest, TResponse> AsyncDuplexStreamingCall<TRequest, TResponse>(
         ClientInterceptorContext<TRequest, TResponse> context,
@@ -24,10 +23,14 @@ public sealed class ClusterAuthenticationInterceptor(string token) : Interceptor
         {
             foreach (Metadata.Entry header in context.Options.Headers)
             {
-                headers.Add(header);
+                if (!header.Key.Equals(_tokenHeader, StringComparison.OrdinalIgnoreCase))
+                {
+                    headers.Add(header);
+                }
             }
         }
-        headers.Add(TokenHeader, token);
+
+        headers.Add(_tokenHeader, $"Bearer {token}");
         CallOptions options = context.Options.WithHeaders(headers);
         return new ClientInterceptorContext<TRequest, TResponse>(context.Method, context.Host, options);
     }

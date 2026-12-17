@@ -1,35 +1,38 @@
-using Microsoft.AspNetCore.Mvc;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Control.Model.Response;
 
-/// <summary>统一 API 响应包装：状态码、消息、数据与时间戳。</summary>
 public sealed class Response<T>(int status, string message, T? data = default)
 {
     public int Status { get; set; } = status;
+
     public string Message { get; set; } = message;
+
+    // Keep the data field in JSON even when its value is null.
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public T? Data { get; set; } = data;
+
+    // Unix seconds, not milliseconds.
     public long Time { get; set; } = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 }
 
-/// <summary>构建统一响应 JSON 的辅助方法集。</summary>
 public static class Response
 {
     private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public static async Task WriteAsync(HttpContext context, string message, ResponseCode status, int httpStatusCode)
+    public static async Task WriteAsync(HttpContext context, string message, ResponseCode status, int httpStatusCode, Action<IHeaderDictionary>? configureHeaders = null)
     {
         context.Response.Clear();
         context.Response.StatusCode = httpStatusCode;
         context.Response.ContentType = "application/json; charset=utf-8";
+        configureHeaders?.Invoke(context.Response.Headers);
         await context.Response.WriteAsJsonAsync(new Response<object?>((int)status, message), _jsonOptions);
     }
 

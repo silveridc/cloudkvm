@@ -1,14 +1,15 @@
+using Cluster.Images;
+using Cluster.Interface;
+using Cluster.Persistence;
 using Cluster.Services;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
-using Kvm.Contracts;
+using Kvm.Protos;
 using System.Text.RegularExpressions;
-using Cluster.Interface;
 
 namespace Cluster;
 
-/// <summary>集群代理的 gRPC 服务实现，把宿主机与虚拟机操作暴露给 Control 节点。</summary>
-public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkClient hostNetworkClient, IVirtualMachineProvisioner virtualMachineProvisioner, IVirtualMachineConfigurationManager virtualMachineConfigurationManager, IVncConsoleService vncConsoleService, INodeMetricsCollector nodeMetricsCollector, ILogger<ClusterAgentService> logger) : Kvm.Contracts.ClusterAgent.ClusterAgentBase
+public sealed partial class ClusterAgentService(IVirshClient virshClient, IHostNetworkClient hostNetworkClient, IVirtualMachineProvisioner virtualMachineProvisioner, IVirtualMachineConfigurationManager virtualMachineConfigurationManager, IVncConsoleService vncConsoleService, INodeMetricsCollector nodeMetricsCollector, NodeInventoryService nodeInventoryService, VirtualMachineAdoptionService adoptionService, ILogger<ClusterAgentService> logger, AgentIdentityStore? agentIdentity = null, ProvisioningLifecycleService? provisioningLifecycle = null, ImageTransferService? imageTransfer = null, IOptions<Models.Options.LibvirtOptions>? networkLibvirt = null) : Kvm.Protos.ClusterAgent.ClusterAgentBase
 {
     public override async Task<HostStatusReply> GetHostStatus(HostStatusRequest request, ServerCallContext context)
     {
@@ -20,7 +21,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
                 HostName = status.HostName,
                 LibvirtUri = status.LibvirtUri,
                 HypervisorType = status.HypervisorType,
-                HypervisorVersion = status.HypervisorVersion
+                HypervisorVersion = status.HypervisorVersion,
             };
         }
         catch (Exception exception)
@@ -47,6 +48,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
         {
             throw new RpcException(new Status(StatusCode.NotFound, "Virtual machine was not found."));
         }
+
         return new VirtualMachineReply { VirtualMachine = ToContract(virtualMachine) };
     }
 
@@ -59,7 +61,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
             VirtualMachinePowerAction.Shutdown => VirshPowerAction.Shutdown,
             VirtualMachinePowerAction.Reboot => VirshPowerAction.Reboot,
             VirtualMachinePowerAction.ForceOff => VirshPowerAction.ForceOff,
-            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "A supported power action is required."))
+            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "A supported power action is required.")),
         };
         VirshVirtualMachine virtualMachine = await virshClient.ChangePowerStateAsync(request.Name, action, context.CancellationToken);
         return new ChangePowerStateReply { VirtualMachine = ToContract(virtualMachine) };
@@ -79,7 +81,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
         {
             BridgeType.Linux => HostBridgeType.Linux,
             BridgeType.OpenVswitch => HostBridgeType.OpenVSwitch,
-            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "A supported bridge type is required."))
+            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "A supported bridge type is required.")),
         };
 
         try
@@ -100,7 +102,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
         {
             BridgeType.Linux => HostBridgeType.Linux,
             BridgeType.OpenVswitch => HostBridgeType.OpenVSwitch,
-            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "A supported bridge type is required."))
+            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "A supported bridge type is required.")),
         };
 
         try
@@ -161,23 +163,30 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
     {
         try
         {
-            VirshVirtualMachine virtualMachine = await virtualMachineProvisioner.CreateAsync(
-                new VirtualMachineProvisionRequest(
-                    request.Name,
-                    request.MemoryMib,
-                    request.VirtualCpuCount,
-                    request.BaseImage,
-                    request.BridgeName,
-                    request.MacAddress,
-                    new CloudInitConfiguration(
-                        request.CloudInit?.UserName ?? string.Empty,
-                        request.CloudInit?.SshAuthorizedKeys ?? [],
-                        request.CloudInit?.Ipv4Address ?? string.Empty,
-                        request.CloudInit?.Ipv4Gateway ?? string.Empty,
-                        request.CloudInit?.DnsServers ?? [],
-                        request.CloudInit?.SearchDomain ?? string.Empty),
-                    request.Start),
-                context.CancellationToken);
+            VirtualMachineProvisionRequest provision = new(
+                request.Name,
+                request.MemoryMib,
+                request.VirtualCpuCount,
+                request.BaseImage,
+                request.BridgeName,
+                request.MacAddress,
+                new CloudInitConfiguration(
+                    request.CloudInit?.UserName ?? string.Empty,
+                    request.CloudInit?.SshAuthorizedKeys ?? [],
+                    request.CloudInit?.Ipv4Address ?? string.Empty,
+                    request.CloudInit?.Ipv4Gateway ?? string.Empty,
+                    request.CloudInit?.DnsServers ?? [],
+                    request.CloudInit?.SearchDomain ?? string.Empty),
+                request.Start);
+            if (agentIdentity is null || provisioningLifecycle is null || imageTransfer is null)
+            {
+                throw new InvalidOperationException("Identity-aware provisioning is unavailable.");
+            }
+
+            agentIdentity.RequireExpectedAgent(request.ExpectedAgentId);
+            await imageTransfer.VerifyReplicaAsync(request.ImageVersionId, request.ExpectedAgentId, request.ImageSha256, request.BaseImage, context.CancellationToken);
+            ProvisioningIdentity identity = new(request.CreationId, request.PlannedUuid, request.ExpectedAgentId, request.RequestFingerprint, request.ImageVersionId, request.ImageSha256, request.IpBindingId, request.Attempt);
+            VirshVirtualMachine virtualMachine = await provisioningLifecycle.CreateAsync(provision, identity, context.CancellationToken);
             return new VirtualMachineReply { VirtualMachine = ToContract(virtualMachine) };
         }
         catch (ArgumentException exception)
@@ -196,7 +205,26 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
     {
         try
         {
-            await virtualMachineProvisioner.DeleteAsync(request.Name, request.Force, request.DeleteStorage, context.CancellationToken);
+            if (agentIdentity is null)
+            {
+                throw new InvalidOperationException("Agent identity is unavailable.");
+            }
+
+            agentIdentity.RequireExpectedAgent(request.ExpectedAgentId);
+            if (!string.IsNullOrWhiteSpace(request.CreationId))
+            {
+                if (provisioningLifecycle is null)
+                {
+                    throw new InvalidOperationException("Provisioning receipts are unavailable.");
+                }
+
+                await provisioningLifecycle.DeleteAsync(request.Name, request.ExpectedUuid, request.CreationId, request.ExpectedAgentId, request.DeleteId, request.Force, request.DeleteStorage, context.CancellationToken);
+            }
+            else
+            {
+                await virtualMachineProvisioner.DeleteIfUuidMatchesAsync(request.Name, request.ExpectedUuid, request.Force, request.DeleteStorage, context.CancellationToken);
+            }
+
             return new Empty();
         }
         catch (ArgumentException exception)
@@ -228,8 +256,10 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
                     PersistentMemoryMib = config.PersistentMemoryMiB,
                     LiveVirtualCpuCount = config.LiveVirtualCpuCount,
                     LiveMemoryMib = config.LiveMemoryMiB,
-                    SystemDisk = ToContract(config.SystemDisk)
-                }
+                    SystemDisk = config.SystemDisk is null ? null : ToContract(config.SystemDisk),
+                    ConfigOnly = config.ConfigOnly,
+                    FullAdopted = config.FullAdopted,
+                },
             };
         }
         catch (VirtualMachineNotFoundException)
@@ -248,6 +278,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
         }
     }
 
+    // Omitted resources remain unchanged; persistent and live success are reported separately.
     public override async Task<UpdateVirtualMachineConfigReply> UpdateVirtualMachineConfig(UpdateVirtualMachineConfigRequest request, ServerCallContext context)
     {
         ValidateName(request.Name);
@@ -269,7 +300,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
                 PersistentVirtualCpuCount = update.PersistentVirtualCpuCount,
                 PersistentMemoryMib = update.PersistentMemoryMiB,
                 LiveVirtualCpuCount = update.LiveVirtualCpuCount,
-                LiveMemoryMib = update.LiveMemoryMiB
+                LiveMemoryMib = update.LiveMemoryMiB,
             };
         }
         catch (VirtualMachineNotFoundException)
@@ -339,7 +370,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
     {
         try
         {
-            // 采集器对测不到的字段留空，只有取消或意外失败才变成 RPC 错误。
+            // Missing measurements remain unset; cancellation and unexpected failures propagate.
             return await nodeMetricsCollector.GetNodeMetricsAsync(context.CancellationToken);
         }
         catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
@@ -353,27 +384,130 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
         }
     }
 
+    public override async Task<NodeInventoryReply> GetNodeInventory(NodeInventoryRequest request, ServerCallContext context)
+    {
+        try
+        {
+            return await nodeInventoryService.GetAsync(context.CancellationToken);
+        }
+        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            logger.LogWarning("Unable to collect or persist node inventory.");
+            throw new RpcException(new Status(StatusCode.Unavailable, "Node inventory is unavailable."));
+        }
+    }
+
+    public override async Task<AdoptionCandidatesReply> ListAdoptionCandidates(AdoptionCandidatesRequest request, ServerCallContext context)
+    {
+        AdoptionCandidatesReply reply = new() { Enabled = adoptionService.Enabled };
+        IReadOnlyList<VirtualMachineAdoptionCandidate> candidates = await adoptionService.ListCandidatesAsync(context.CancellationToken);
+        reply.Candidates.AddRange(candidates.Select(ToContract));
+        return reply;
+    }
+
+    public override async Task<AdoptionPreviewReply> GetVirtualMachineAdoptionPreview(VirtualMachineRequest request, ServerCallContext context)
+    {
+        ValidateName(request.Name);
+        try
+        {
+            VirtualMachineAdoptionPreview preview = await adoptionService.GetPreviewAsync(request.Name, context.CancellationToken);
+            return new AdoptionPreviewReply
+            {
+                Candidate = ToContract(preview.Candidate),
+                ConfigurationFingerprint = preview.ConfigurationFingerprint,
+                PersistentVirtualCpuCount = preview.PersistentVirtualCpuCount,
+                PersistentMemoryMib = preview.PersistentMemoryMiB,
+                FullEligible = preview.FullEligible,
+                FullReason = preview.FullReason,
+                StorageFingerprint = preview.StorageFingerprint,
+                Storage =
+                {
+                    (preview.Storage ?? []).Select(resource => new AdoptionStorageResource
+                    {
+                        Target = resource.Target,
+                        File = resource.File,
+                        Kind = resource.Kind,
+                        Managed = resource.Managed,
+                        CanResize = resource.CanResize,
+                        Reason = resource.Reason,
+                    }),
+                },
+            };
+        }
+        catch (VirtualMachineNotFoundException)
+        {
+            throw new RpcException(new Status(StatusCode.NotFound, "Virtual machine was not found."));
+        }
+        catch (InvalidOperationException)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "Virtual machine adoption is disabled or the virtual machine is not eligible."));
+        }
+    }
+
+    public override async Task<VirtualMachineReply> AdoptVirtualMachine(AdoptVirtualMachineRequest request, ServerCallContext context)
+    {
+        ValidateName(request.Name);
+        try
+        {
+            VirshVirtualMachine virtualMachine = await adoptionService.AdoptAsync(request.Name, request.Uuid, request.ConfigurationFingerprint, context.CancellationToken, request.Full, request.StorageFingerprint);
+            return new VirtualMachineReply { VirtualMachine = ToContract(virtualMachine) };
+        }
+        catch (VirtualMachineNotFoundException)
+        {
+            throw new RpcException(new Status(StatusCode.NotFound, "Virtual machine was not found."));
+        }
+        catch (ArgumentException)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "A valid UUID and configuration fingerprint are required."));
+        }
+        catch (InvalidOperationException)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "Virtual machine adoption is disabled, ineligible or its preview is stale."));
+        }
+    }
+
+    private static AdoptionCandidate ToContract(VirtualMachineAdoptionCandidate source)
+    {
+        return new AdoptionCandidate
+        {
+            Name = source.VirtualMachine.Name,
+            Uuid = source.VirtualMachine.Uuid,
+            State = ToContractState(source.VirtualMachine.State),
+            Persistent = source.VirtualMachine.Persistent,
+            Eligible = source.Eligible,
+            Reason = source.Reason,
+            ConfigOnly = source.VirtualMachine.ConfigOnly,
+        };
+    }
+
     private static Network ToContract(HostBridge source)
     {
         Network network = new()
         {
             Name = source.Name,
             Type = source.Type == HostBridgeType.Linux ? BridgeType.Linux : BridgeType.OpenVswitch,
-            Up = source.Up
+            Up = source.Up,
         };
         network.Ports.AddRange(source.Ports);
         return network;
     }
 
-    private static NatRule ToContract(HostNatRule source) => new()
+    private static NatRule ToContract(HostNatRule source)
     {
-        Id = source.Id,
-        Protocol = source.Protocol,
-        ListenAddress = source.ListenAddress,
-        ListenPort = source.ListenPort,
-        TargetAddress = source.TargetAddress,
-        TargetPort = source.TargetPort
-    };
+        return new()
+        {
+            Id = source.Id,
+            Protocol = source.Protocol,
+            ListenAddress = source.ListenAddress,
+            ListenPort = source.ListenPort,
+            TargetAddress = source.TargetAddress,
+            TargetPort = source.TargetPort,
+        };
+    }
 
     private static ushort ToPort(uint port, string parameterName)
     {
@@ -390,7 +524,11 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
         return new VirtualMachineSystemDisk
         {
             File = source.File,
-            SizeGib = source.SizeGiB
+            SizeGib = source.SizeGiB,
+            Target = source.Target,
+            CanResize = source.CanResize,
+            ResizeReason = source.ResizeReason,
+            Adopted = source.Adopted,
         };
     }
 
@@ -405,7 +543,7 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
             VirshVirtualMachineState.Shutoff => VirtualMachineState.Shutoff,
             VirshVirtualMachineState.Crashed => VirtualMachineState.Crashed,
             VirshVirtualMachineState.PowerManagementSuspended => VirtualMachineState.Pmsuspended,
-            _ => VirtualMachineState.Unspecified
+            _ => VirtualMachineState.Unspecified,
         };
     }
 
@@ -419,7 +557,9 @@ public sealed class ClusterAgentService(IVirshClient virshClient, IHostNetworkCl
             State = ToContractState(source.State),
             MemoryMib = source.MemoryMiB,
             VirtualCpuCount = source.VirtualCpuCount,
-            Persistent = source.Persistent
+            Persistent = source.Persistent,
+            ConfigOnly = source.ConfigOnly,
+            FullAdopted = source.FullAdopted,
         };
     }
 

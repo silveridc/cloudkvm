@@ -1,0 +1,8 @@
+.gitattributes text eol=lf
+.editorconfig text eol=lf
+*.cs text eol=lf
+*.csproj text eol=lf
+*.slnx text eol=lf
+*.proto text eol=lf
+*.sh text eol=lf
+*.env.example text eol=lf

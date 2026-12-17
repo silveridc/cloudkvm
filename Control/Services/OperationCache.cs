@@ -1,27 +1,32 @@
+using Control.Model;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Caching.Distributed;
+using StackExchange.Redis;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Control.Model;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Options;
-using StackExchange.Redis;
 
 namespace Control.Services;
 
-/// <summary>异步操作的分布式缓存：幂等预留与状态存取；Redis 原子脚本保证唯一，无 Redis 时退回本地锁。</summary>
+// Redis reservations are atomic across instances; without Redis, locking is process-local only.
 public sealed class OperationCache(
     IDistributedCache cache,
     IOptions<Model.Options.CacheOptions> options,
     ControlInstance instance,
-    IConnectionMultiplexer? redis = null)
+    IConnectionMultiplexer? redis = null,
+    IDataProtectionProvider? dataProtectionProvider = null)
 {
     private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
+    private const int _pageCandidateBudget = 400;
+    private readonly IDataProtector _cursorProtector = (dataProtectionProvider ?? new EphemeralDataProtectionProvider()).CreateProtector("KvmControl.OperationPage.Cursor.v1");
     private readonly SemaphoreSlim _localLock = new(1, 1);
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, DateTimeOffset>> _localOperationsByNode = new(StringComparer.OrdinalIgnoreCase);
     private readonly TimeSpan _retention = TimeSpan.FromHours(Math.Clamp(options.Value.OperationRetentionHours, 168, 720));
     private readonly string _prefix = $"{options.Value.InstanceName}:";
 
+    // Scope keys by lowercased node and operation type; a different request fingerprint is a conflict.
     public async Task<OperationReservation?> LookupAsync(
         string node,
         string type,
@@ -41,6 +46,7 @@ public sealed class OperationCache(
         {
             json = await cache.GetStringAsync(IdempotencyKey(reservationHash), cancellationToken);
         }
+
         if (json is null)
         {
             return null;
@@ -51,6 +57,7 @@ public sealed class OperationCache(
         {
             return new OperationReservation(OperationEnqueueResult.Conflict, null);
         }
+
         ControlOperation operation = await GetAsync(existing.OperationId, cancellationToken) ?? existing.Operation.ToOperation();
         return new OperationReservation(OperationEnqueueResult.Existing, operation);
     }
@@ -60,11 +67,14 @@ public sealed class OperationCache(
         string type,
         string idempotencyKey,
         string fingerprint,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OperationActorMetadata? actor = null,
+        string? correlationId = null,
+        string? target = null)
     {
         string normalizedNode = node.ToLowerInvariant();
         string reservationHash = CreateReservationHash(normalizedNode, type, idempotencyKey);
-        ControlOperation candidate = new(reservationHash, idempotencyKey, fingerprint, type, normalizedNode, instance.Id);
+        ControlOperation candidate = new(reservationHash, idempotencyKey, fingerprint, type, normalizedNode, instance.Id, actor: actor, correlationId: correlationId, target: target);
         OperationCacheEntry operationEntry = OperationCacheEntry.From(candidate);
         IdempotencyCacheEntry indexEntry = new(candidate.Id, fingerprint, operationEntry);
         string operationJson = JsonSerializer.Serialize(operationEntry, _jsonOptions);
@@ -79,7 +89,8 @@ public sealed class OperationCache(
                 "local current=redis.call('GET',KEYS[1]); if current then return {0,current} end; redis.call('SET',KEYS[2],ARGV[1],'PX',ARGV[3]); redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3]); return {1,ARGV[2]}",
                 [indexKey, operationKey],
                 [operationJson, indexJson, ((long)_retention.TotalMilliseconds).ToString()]);
-            // 操作 ID 由确定性哈希生成，只有原子脚本能判定哪个调用者抢占成功。
+
+            // IDs are deterministic; only the atomic script can identify the caller that won the reservation.
             RedisResult[] reservation = (RedisResult[])result!;
             bool created = (long)reservation[0] == 1;
             IdempotencyCacheEntry reserved = DeserializeIndex((string)reservation[1]!);
@@ -87,11 +98,13 @@ public sealed class OperationCache(
             {
                 return new OperationReservation(OperationEnqueueResult.Conflict, null);
             }
+
             ControlOperation operation = await GetAsync(reserved.OperationId, cancellationToken) ?? reserved.Operation.ToOperation();
             if (created)
             {
                 await AddToIndexAsync(operation);
             }
+
             return new OperationReservation(
                 created
                     ? OperationEnqueueResult.Created
@@ -110,6 +123,7 @@ public sealed class OperationCache(
                 {
                     return new OperationReservation(OperationEnqueueResult.Conflict, null);
                 }
+
                 ControlOperation operation = await GetAsync(existing.OperationId, cancellationToken) ?? existing.Operation.ToOperation();
                 return new OperationReservation(OperationEnqueueResult.Existing, operation);
             }
@@ -126,6 +140,7 @@ public sealed class OperationCache(
         }
     }
 
+    // Update the idempotency snapshot only while its index still points to this operation.
     public async Task SetAsync(ControlOperation operation, CancellationToken cancellationToken = default)
     {
         OperationCacheEntry entry = OperationCacheEntry.From(operation);
@@ -153,9 +168,11 @@ public sealed class OperationCache(
                 await cache.SetStringAsync(indexKey, JsonSerializer.Serialize(index with { Operation = entry }, _jsonOptions), CacheOptions(), cancellationToken);
             }
         }
+
         await AddToIndexAsync(operation);
     }
 
+    // Newest first with an exclusive before cursor; remove expired records from the index.
     public async Task<IReadOnlyList<ControlOperation>> ListAsync(
         string node,
         int limit,
@@ -184,16 +201,19 @@ public sealed class OperationCache(
                     stale.Add(id);
                     continue;
                 }
+
                 operations.Add(operation);
                 if (operations.Count == effectiveLimit)
                 {
                     break;
                 }
             }
+
             if (stale.Count > 0)
             {
                 await database.SortedSetRemoveAsync(OperationIndexKey(normalizedNode), stale.ToArray());
             }
+
             return operations;
         }
 
@@ -201,10 +221,12 @@ public sealed class OperationCache(
         {
             return [];
         }
+
         List<ControlOperation> local = [];
         foreach ((string id, DateTimeOffset createdAt) in index
                      .Where(item => before is null || item.Value < before.Value)
-                     .OrderByDescending(item => item.Value)
+                     .OrderByDescending(item => item.Value.ToUnixTimeMilliseconds())
+                     .ThenByDescending(item => item.Key, StringComparer.Ordinal)
                      .Take(effectiveLimit * 4))
         {
             ControlOperation? operation = await GetAsync(id, cancellationToken);
@@ -213,14 +235,216 @@ public sealed class OperationCache(
                 index.TryRemove(id, out _);
                 continue;
             }
+
             local.Add(operation);
             if (local.Count == effectiveLimit)
             {
                 break;
             }
         }
+
         return local;
     }
+
+    // The cursor advances by the last candidate inspected, including expired and nonmatching records.
+    public async Task<OperationPage> ListPageAsync(
+        string node,
+        OperationPageQuery query,
+        CancellationToken cancellationToken = default,
+        Func<ControlOperation, Task>? observe = null,
+        Func<IReadOnlyList<ControlOperation>, Task>? authorize = null,
+        Func<ControlOperation, bool>? visible = null)
+    {
+        ValidatePageQuery(query);
+        string normalizedNode = node.ToLowerInvariant();
+        string binding = PageBinding(normalizedNode, query);
+        OperationPageCursor? cursor = ReadCursor(query.Cursor, binding);
+        OperationCandidateBatch candidateBatch = await ReadCandidatesAsync(normalizedNode, cursor);
+        List<OperationPageCandidate> candidates = candidateBatch.Candidates;
+        bool moreCandidates = candidateBatch.HasMore;
+        List<ControlOperation> operations = [];
+        OperationPageCandidate? lastScanned = null;
+        int scanned = 0;
+        foreach (OperationPageCandidate[] batch in candidates.Chunk(Math.Clamp(query.Limit, 16, 50)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ControlOperation?[] records = await Task.WhenAll(batch.Select(candidate => GetAsync(candidate.Id, cancellationToken)));
+            if (authorize is not null)
+            {
+                await authorize(records.OfType<ControlOperation>().ToArray());
+            }
+
+            for (int index = 0; index < batch.Length && operations.Count < query.Limit; index++)
+            {
+                lastScanned = batch[index];
+                scanned++;
+                ControlOperation? operation = records[index];
+                if (operation is null || operation.Node != normalizedNode || visible?.Invoke(operation) == false)
+                {
+                    continue;
+                }
+
+                if (observe is not null)
+                {
+                    await observe(operation);
+                }
+
+                if (Matches(operation, query))
+                {
+                    operations.Add(operation);
+                }
+            }
+
+            if (operations.Count == query.Limit)
+            {
+                break;
+            }
+        }
+
+        bool hasMore = scanned < candidates.Count || moreCandidates;
+        string? nextCursor = hasMore && lastScanned is not null
+            ? _cursorProtector.Protect(JsonSerializer.Serialize(new OperationPageCursor(binding, lastScanned.Id, lastScanned.Score, DateTimeOffset.UtcNow.AddHours(1)), _jsonOptions))
+            : null;
+
+        // Do not prune stale members here: the last scanned member can be the next page's anchor.
+        return new OperationPage(operations, hasMore, nextCursor, scanned == _pageCandidateBudget && hasMore);
+    }
+
+    private async Task<OperationCandidateBatch> ReadCandidatesAsync(string node, OperationPageCursor? cursor)
+    {
+        if (redis is not null)
+        {
+            RedisResult result = await redis.GetDatabase().ScriptEvaluateAsync(
+                "local start=0; if ARGV[1]~='' then local score=redis.call('ZSCORE',KEYS[1],ARGV[1]); if not score or tonumber(score)~=tonumber(ARGV[2]) then return {-1} end; start=redis.call('ZREVRANK',KEYS[1],ARGV[1])+1 end; local entries=redis.call('ZREVRANGE',KEYS[1],start,start+tonumber(ARGV[3])-1,'WITHSCORES'); local more=0; if start+(#entries/2)<redis.call('ZCARD',KEYS[1]) then more=1 end; return {0,more,entries}",
+                [OperationIndexKey(node)],
+                [cursor?.Member ?? string.Empty, cursor?.Score.ToString(CultureInfo.InvariantCulture) ?? string.Empty, _pageCandidateBudget]);
+            RedisResult[] values = (RedisResult[])result!;
+            if ((long)values[0] == -1)
+            {
+                throw new OperationPageException("The operation page anchor has expired or changed. Reload the list.", true);
+            }
+
+            RedisResult[] entries = (RedisResult[])values[2]!;
+            List<OperationPageCandidate> candidates = [];
+            for (int index = 0; index < entries.Length; index += 2)
+            {
+                candidates.Add(new OperationPageCandidate((string)entries[index]!, (long)entries[index + 1]));
+            }
+
+            return new OperationCandidateBatch(candidates, (long)values[1] == 1);
+        }
+
+        // Snapshot only the index, not mutable operation state; compare integer milliseconds like Redis.
+        KeyValuePair<string, DateTimeOffset>[] snapshot = _localOperationsByNode.TryGetValue(node, out ConcurrentDictionary<string, DateTimeOffset>? local)
+            ? local.ToArray()
+            : [];
+        if (cursor is not null && !snapshot.Any(item => string.Equals(item.Key, cursor.Member, StringComparison.Ordinal) && item.Value.ToUnixTimeMilliseconds() == cursor.Score))
+        {
+            throw new OperationPageException("The operation page anchor has expired or changed. Reload the list.", true);
+        }
+
+        List<OperationPageCandidate> ordered = snapshot
+            .Where(item => cursor is null || item.Value.ToUnixTimeMilliseconds() < cursor.Score
+                || (item.Value.ToUnixTimeMilliseconds() == cursor.Score && string.CompareOrdinal(item.Key, cursor.Member) < 0))
+            .OrderByDescending(item => item.Value.ToUnixTimeMilliseconds())
+            .ThenByDescending(item => item.Key, StringComparer.Ordinal)
+            .Take(_pageCandidateBudget + 1)
+            .Select(item => new OperationPageCandidate(item.Key, item.Value.ToUnixTimeMilliseconds()))
+            .ToList();
+        bool hasMore = ordered.Count > _pageCandidateBudget;
+        if (hasMore)
+        {
+            ordered.RemoveAt(_pageCandidateBudget);
+        }
+
+        return new OperationCandidateBatch(ordered, hasMore);
+    }
+
+    private static void ValidatePageQuery(OperationPageQuery query)
+    {
+        if (query.Limit is < 1 or > 100 || query.Type?.Length > 128 || query.ActorId?.Length > 128 || query.Target?.Length > 256
+            || query.Cursor?.Length > 4096 || (query.Status is { } status && !Enum.IsDefined(status))
+            || (query.From is { } from && query.To is { } to && from > to))
+        {
+            throw new OperationPageException("Invalid operation page filters.");
+        }
+    }
+
+    private static string PageBinding(string node, OperationPageQuery query)
+    {
+        // Limit is deliberately bound too: a continuation belongs to exactly one query and order.
+        string filters = JsonSerializer.Serialize(
+            new OperationCursorFilterPayload(
+                node,
+                query.Limit,
+                query.Type,
+                query.Status,
+                query.ActorId,
+                query.Target,
+                query.From?.UtcTicks,
+                query.To?.UtcTicks,
+                "createdAtMs:desc,member:ordinal-desc"),
+            _jsonOptions);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(filters)));
+    }
+
+    private sealed record OperationCandidateBatch(List<OperationPageCandidate> Candidates, bool HasMore);
+
+    private sealed record OperationCursorFilterPayload(
+        string Node,
+        int Limit,
+        string? Type,
+        OperationStatus? Status,
+        string? ActorId,
+        string? Target,
+        long? From,
+        long? To,
+        string Order);
+
+    private OperationPageCursor? ReadCursor(string? value, string binding)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        OperationPageCursor cursor;
+        try
+        {
+            cursor = JsonSerializer.Deserialize<OperationPageCursor>(_cursorProtector.Unprotect(value), _jsonOptions)
+                ?? throw new JsonException();
+        }
+        catch (Exception exception) when (exception is CryptographicException or JsonException or FormatException or ArgumentException)
+        {
+            throw new OperationPageException("Invalid operation page cursor.");
+        }
+
+        if (!string.Equals(cursor.Binding, binding, StringComparison.Ordinal) || string.IsNullOrEmpty(cursor.Member) || cursor.Member.Length > 128)
+        {
+            throw new OperationPageException("The operation page cursor does not match these filters.");
+        }
+
+        if (cursor.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            throw new OperationPageException("The operation page cursor has expired. Reload the list.", true);
+        }
+
+        return cursor;
+    }
+
+    private static bool Matches(ControlOperation operation, OperationPageQuery query)
+    {
+        return (query.Type is null || string.Equals(operation.Type, query.Type, StringComparison.Ordinal))
+            && (query.Status is null || operation.Status == query.Status)
+            && (query.ActorId is null || string.Equals(operation.Actor?.Id, query.ActorId, StringComparison.Ordinal))
+            && (query.Target is null || string.Equals(operation.Target, query.Target, StringComparison.Ordinal))
+            && (query.From is null || operation.CreatedAt >= query.From)
+            && (query.To is null || operation.CreatedAt <= query.To);
+    }
+
+    private sealed record OperationPageCursor(string Binding, string Member, long Score, DateTimeOffset ExpiresAt);
+
+    private sealed record OperationPageCandidate(string Id, long Score);
 
     public async Task<ControlOperation?> GetAsync(string id, CancellationToken cancellationToken = default)
     {
@@ -234,22 +458,27 @@ public sealed class OperationCache(
         {
             json = await cache.GetStringAsync(OperationKey(id), cancellationToken);
         }
+
         return json is null ? null : JsonSerializer.Deserialize<OperationCacheEntry>(json, _jsonOptions)?.ToOperation();
     }
 
+    // Local ownership is always alive; without Redis, remote ownership cannot be checked and is treated as alive.
     public async Task<bool> IsOwnerAliveAsync(string ownerId)
     {
         if (string.Equals(ownerId, instance.Id, StringComparison.Ordinal))
         {
             return true;
         }
+
         if (redis is null)
         {
             return true;
         }
+
         return await redis.GetDatabase().KeyExistsAsync(OwnerKey(ownerId));
     }
 
+    // Renew the 30-second Redis owner lease; no-op without Redis.
     public async Task RefreshOwnerAsync()
     {
         if (redis is not null)
@@ -258,6 +487,7 @@ public sealed class OperationCache(
         }
     }
 
+    // Roll back the reservation and cached operation when enqueueing fails.
     public async Task ReleaseAsync(ControlOperation operation, CancellationToken cancellationToken = default)
     {
         string reservationHash = CreateReservationHash(operation.Node.ToLowerInvariant(), operation.Type, operation.IdempotencyKey);
@@ -323,21 +553,43 @@ public sealed class OperationCache(
         }
     }
 
-    private DistributedCacheEntryOptions CacheOptions() => new() { AbsoluteExpirationRelativeToNow = _retention };
-    private string OperationKey(string reservationHash) => $"{_prefix}operation:{{{reservationHash}}}";
-    private string IdempotencyKey(string reservationHash) => $"{_prefix}idempotency:{{{reservationHash}}}";
-    private string OperationIndexKey(string node) => $"{_prefix}operation-index:{CreateNodeHash(node)}";
-    private string OwnerKey(string ownerId) => $"{_prefix}owner:{ownerId}";
+    private DistributedCacheEntryOptions CacheOptions()
+    {
+        return new() { AbsoluteExpirationRelativeToNow = _retention };
+    }
+
+    private string OperationKey(string reservationHash)
+    {
+        return $"{_prefix}operation:{{{reservationHash}}}";
+    }
+
+    private string IdempotencyKey(string reservationHash)
+    {
+        return $"{_prefix}idempotency:{{{reservationHash}}}";
+    }
+
+    private string OperationIndexKey(string node)
+    {
+        return $"{_prefix}operation-index:{CreateNodeHash(node)}";
+    }
+
+    private string OwnerKey(string ownerId)
+    {
+        return $"{_prefix}owner:{ownerId}";
+    }
 
     private static string CreateNodeHash(string node)
     {
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(node))).ToLowerInvariant();
     }
 
-    private static string CreateReservationHash(string node, string type, string key)
+    internal static string CreateReservationHash(string node, string type, string key)
     {
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{node}\n{type}\n{key}"))).ToLowerInvariant();
     }
 
-    private static IdempotencyCacheEntry DeserializeIndex(string json) => JsonSerializer.Deserialize<IdempotencyCacheEntry>(json, _jsonOptions)!;
+    private static IdempotencyCacheEntry DeserializeIndex(string json)
+    {
+        return JsonSerializer.Deserialize<IdempotencyCacheEntry>(json, _jsonOptions)!;
+    }
 }

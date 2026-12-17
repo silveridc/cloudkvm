@@ -1,5 +1,5 @@
-using Kvm.Persistence;
-using Kvm.Persistence.Entities;
+using Control.Data.Context;
+using Control.Data.Entity;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -12,21 +12,28 @@ public sealed partial class AccessStore
 
     public async Task<AdminActor?> GetActorAsync(string actorId, CancellationToken cancellationToken = default)
     {
-        if (actorId == "legacy-token")
-        {
-            return new AdminActor("legacy-token", "legacy-token", "Management API token", "administrator", true, []);
-        }
-
-        await using KvmDbContext context = database.CreateContext();
+        await using ControlDbContext context = database.CreateContext();
         await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         AdminDbUser? user = await FindUserAsync(context, actorId, false, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return user?.Enabled == true ? user.ToActor() : null;
     }
 
+    public async Task<AdminRoleDescriptor?> GetRoleAsync(string id, CancellationToken cancellationToken = default)
+    {
+        if (id is "administrator" or "operator" or "reader")
+        {
+            return AdminPermissions.DescribeRoles().Single(role => role.Id == id);
+        }
+
+        string key = ValidateId(id.StartsWith("custom:", StringComparison.Ordinal) ? id[7..] : id);
+        await using ControlDbContext context = database.CreateContext();
+        return await FindRoleAsync(context, key, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<AdminRoleDescriptor>> ListRolesAsync(CancellationToken cancellationToken = default)
     {
-        await using KvmDbContext context = database.CreateContext();
+        await using ControlDbContext context = database.CreateContext();
         List<AdminRoleDescriptor> roles = [.. AdminPermissions.DescribeRoles()];
         List<AdminRoleRow> rows = await context.AdminRoles.AsNoTracking().OrderBy(row => row.Name).ThenBy(row => row.Id).ToListAsync(cancellationToken);
         roles.AddRange(rows.Select(ReadRole));
@@ -61,7 +68,7 @@ public sealed partial class AccessStore
             },
                 cancellationToken);
         }
-        catch (Exception exception) when (Database.IsUniqueViolation(exception))
+        catch (Exception exception) when (ControlDatabase.IsUniqueViolation(exception))
         {
             throw Conflict("The role name is already in use.");
         }
@@ -79,24 +86,30 @@ public sealed partial class AccessStore
                 async context =>
             {
                 await EnsureAccessActorAsync(context, actor, cancellationToken);
-                AdminRoleRow roleRow = await context.AdminRoles.FromSqlInterpolated($"SELECT * FROM kvm_admin_roles WHERE id = {key} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
-                    ?? throw NotFound("The role was not found.");
-                AdminRoleDescriptor current = ReadRole(roleRow);
+                AdminRoleDescriptor current = await FindRoleAsync(context, key, cancellationToken) ?? throw NotFound("The role was not found.");
                 if (current.Revision != revision)
                 {
                     throw Conflict("The role changed; reload it and try again.");
                 }
 
                 // Disabled assignees must remain valid too; enabling an account must never broaden its scope.
-                List<AdminUserRoleRow> assignees = await context.AdminUserRoles.AsNoTracking()
-                    .Where(row => row.CustomRoleId == key).ToListAsync(cancellationToken);
-                foreach (AdminUserRoleRow assignment in assignees)
+                List<RoleAssigneeScopes> assigneeScopes = await (
+                    from assignment in context.AdminUserRoles.AsNoTracking()
+                    join user in context.AdminUsers.AsNoTracking() on assignment.UserId equals user.Id
+                    join resourceScope in context.AdminResourceScopes.AsNoTracking() on user.Id equals resourceScope.UserId into resourceScopes
+                    from resourceScope in resourceScopes.DefaultIfEmpty()
+                    where assignment.CustomRoleId == key
+                    select new RoleAssigneeScopes(
+                        user.AllNodes,
+                        resourceScope != null && resourceScope.AllIpPools,
+                        resourceScope != null && resourceScope.AllImageVersions)).ToListAsync(cancellationToken);
+                foreach (RoleAssigneeScopes assignee in assigneeScopes)
                 {
-                    AdminDbUser? assigned = await FindUserAsync(context, assignment.UserId, false, cancellationToken);
-                    if (assigned is not null)
-                    {
-                        ValidateGlobalScopes(role.Permissions, assigned.AllNodes, assigned.Actor.AllIpPools, assigned.Actor.AllImageVersions);
-                    }
+                    ValidateGlobalScopes(
+                        role.Permissions,
+                        assignee.AllNodes,
+                        assignee.AllIpPools,
+                        assignee.AllImageVersions);
                 }
 
                 int updated = await context.AdminRoles.Where(row => row.Id == key && row.Revision == revision)
@@ -119,7 +132,7 @@ public sealed partial class AccessStore
             },
                 cancellationToken);
         }
-        catch (Exception exception) when (Database.IsUniqueViolation(exception))
+        catch (Exception exception) when (ControlDatabase.IsUniqueViolation(exception))
         {
             throw Conflict("The role name is already in use.");
         }
@@ -151,7 +164,7 @@ public sealed partial class AccessStore
                 throw Conflict("The role changed; reload it and try again.");
             }
 
-            await WriteAccountAuditAsync(context, actor, "access.role.delete", key, correlationId, current, new { deleted = true }, cancellationToken);
+            await WriteAccountAuditAsync(context, actor, "access.role.delete", key, correlationId, current, new DeletedResponse(), cancellationToken);
             return true;
         },
             cancellationToken);
@@ -194,7 +207,7 @@ public sealed partial class AccessStore
         return revision is > 0 and < long.MaxValue ? revision.Value : throw Validation("A positive revision is required.");
     }
 
-    private static async Task<AdminRoleDescriptor?> FindRoleAsync(KvmDbContext context, string id, CancellationToken cancellationToken)
+    private static async Task<AdminRoleDescriptor?> FindRoleAsync(ControlDbContext context, string id, CancellationToken cancellationToken)
     {
         AdminRoleRow? row = await context.AdminRoles.AsNoTracking().SingleOrDefaultAsync(role => role.Id == id, cancellationToken);
         return row is null ? null : ReadRole(row);
@@ -233,7 +246,7 @@ public sealed partial class AccessStore
         }
     }
 
-    private static async Task SaveRoleAndScopesAsync(KvmDbContext context, string userId, string role, ResourceScopes scopes, CancellationToken cancellationToken)
+    private static async Task SaveRoleAndScopesAsync(ControlDbContext context, string userId, string role, ResourceScopes scopes, CancellationToken cancellationToken)
     {
         AdminUserRoleRow? assignment = await context.AdminUserRoles.SingleOrDefaultAsync(row => row.UserId == userId, cancellationToken);
         if (role.StartsWith("custom:", StringComparison.Ordinal))
@@ -303,7 +316,7 @@ public sealed partial class AccessStore
         }
     }
 
-    private static async Task<IReadOnlyList<string>> ResolveRolePermissionsAsync(KvmDbContext context, string role, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<string>> ResolveRolePermissionsAsync(ControlDbContext context, string role, CancellationToken cancellationToken)
     {
         if (!role.StartsWith("custom:", StringComparison.Ordinal))
         {
@@ -317,4 +330,6 @@ public sealed partial class AccessStore
     }
 
     private sealed record ResourceScopes(bool AllIpPools, IReadOnlyList<string> IpPoolIds, bool AllImageVersions, IReadOnlyList<string> ImageVersionIds);
+
+    private sealed record RoleAssigneeScopes(bool AllNodes, bool AllIpPools, bool AllImageVersions);
 }

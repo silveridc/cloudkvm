@@ -1,10 +1,8 @@
 using Control.Model;
-using Control.Model.Response;
 using Grpc.Core;
 
 namespace Control.Services;
 
-/// <summary>后台操作执行器：消费队列工作项，带执行超时并把终态持久化。</summary>
 public sealed class OperationWorker(
     OperationQueue operationQueue,
     IOptions<Model.Options.OperationOptions> options,
@@ -36,58 +34,80 @@ public sealed class OperationWorker(
     private async Task ExecuteOperationAsync(OperationWorkItem item, CancellationToken stoppingToken)
     {
         ControlOperation operation = item.Operation;
-        operation.Status = OperationStatus.Running;
+        lock (operation)
+        {
+            operation.StartedAt ??= DateTimeOffset.UtcNow;
+            operation.Stages = [new(OperationStage.Prepare, operation.StartedAt.Value)];
+            operation.Status = OperationStatus.Running;
+        }
+
         if (!await SaveSafelyAsync(operation))
         {
-            operation.Status = OperationStatus.Failed;
-            operation.GrpcStatusCode = StatusCode.Unavailable.ToString();
-            operation.Error = "Operation state storage is unavailable.";
-            operation.CompletedAt = DateTimeOffset.UtcNow;
-            operation.Completion.TrySetResult();
+            Complete(operation, StatusCode.Unavailable, "Operation state storage is unavailable.");
             await SaveSafelyAsync(operation);
             operationQueue.ReleaseQueueSlot();
             return;
         }
+
         try
         {
             using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             timeout.CancelAfter(_executionTimeout);
-            operation.Result = await item.Work(timeout.Token);
-            operation.Status = OperationStatus.Succeeded;
+            await operationQueue.PrepareExecutionAsync(operation, timeout.Token);
+
+            async Task BeginStageAsync(OperationStage stage)
+            {
+                lock (operation)
+                {
+                    operation.Stages = [.. operation.Stages, new(stage, DateTimeOffset.UtcNow)];
+                }
+
+                // A missed progress write must not interrupt work already dispatched to the host.
+                await SaveSafelyAsync(operation);
+            }
+
+            await BeginStageAsync(operation.Type == "vm.provision" ? OperationStage.ProvisionCheck : OperationStage.Execute);
+            timeout.Token.ThrowIfCancellationRequested();
+            object? result = await OperationProgress.RunAsync(item, BeginStageAsync, timeout.Token);
+            Complete(operation, result: result);
         }
         catch (RpcException exception)
         {
             logger.LogWarning(exception, "Cluster RPC failed while executing operation {OperationId}.", operation.Id);
-            operation.Status = OperationStatus.Failed;
-            operation.GrpcStatusCode = exception.StatusCode.ToString();
-            operation.Error = "The cluster operation could not be completed.";
+            Complete(operation, exception.StatusCode, "The cluster operation could not be completed.");
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            operation.Status = OperationStatus.Failed;
-            operation.GrpcStatusCode = StatusCode.Cancelled.ToString();
-            operation.Error = "Operation was cancelled because the service is stopping.";
+            Complete(operation, StatusCode.Cancelled, "Operation was cancelled because the service is stopping.");
         }
         catch (OperationCanceledException)
         {
-            operation.Status = OperationStatus.Failed;
-            operation.GrpcStatusCode = StatusCode.DeadlineExceeded.ToString();
-            operation.Error = $"Operation exceeded the {_executionTimeout.TotalMinutes:0} minute execution limit.";
+            Complete(operation, StatusCode.DeadlineExceeded, $"Operation exceeded the {_executionTimeout.TotalMinutes:0} minute execution limit.");
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "Operation {OperationId} failed.", operation.Id);
-            operation.Status = OperationStatus.Failed;
-            operation.GrpcStatusCode = StatusCode.Internal.ToString();
-            operation.Error = "The operation failed.";
+            Complete(operation, StatusCode.Internal, "The operation failed.");
         }
         finally
         {
-            operation.CompletedAt = DateTimeOffset.UtcNow;
-            operation.Completion.TrySetResult();
             await SaveSafelyAsync(operation);
             operationQueue.ReleaseQueueSlot();
         }
+    }
+
+    private static void Complete(ControlOperation operation, StatusCode? code = null, string? error = null, object? result = null)
+    {
+        lock (operation)
+        {
+            operation.GrpcStatusCode = code?.ToString();
+            operation.Error = error;
+            operation.Result = result;
+            operation.CompletedAt = DateTimeOffset.UtcNow;
+            operation.Status = code is null ? OperationStatus.Succeeded : OperationStatus.Failed;
+        }
+
+        operation.Completion.TrySetResult();
     }
 
     private async Task<bool> SaveSafelyAsync(ControlOperation operation)

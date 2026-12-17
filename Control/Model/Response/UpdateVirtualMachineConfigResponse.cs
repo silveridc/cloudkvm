@@ -1,6 +1,6 @@
 namespace Control.Model.Response;
 
-/// <summary>虚拟机配置更新结果：持久化与运行中各自是否生效。</summary>
+// Persistent changes can succeed even when live application fails; inspect both flags and LiveMessage.
 public sealed record UpdateVirtualMachineConfigResponse(
     bool PersistentApplied,
     bool LiveApplied,

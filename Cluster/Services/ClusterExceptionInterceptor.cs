@@ -3,7 +3,6 @@ using Grpc.Core.Interceptors;
 
 namespace Cluster.Services;
 
-/// <summary>把集群 gRPC 服务端的未处理异常统一翻译为 RpcException。</summary>
 public sealed class ClusterExceptionInterceptor(ILogger<ClusterExceptionInterceptor> logger) : Interceptor
 {
     public override async Task DuplexStreamingServerHandler<TRequest, TResponse>(

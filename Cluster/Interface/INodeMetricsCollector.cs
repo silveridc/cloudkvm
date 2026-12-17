@@ -1,9 +1,9 @@
-using Kvm.Contracts;
+using Kvm.Protos;
 
 namespace Cluster.Interface;
 
-/// <summary>采集一帧节点与虚拟机指标快照。</summary>
 public interface INodeMetricsCollector
 {
+    // Unavailable metrics remain at their defaults; do not fabricate values.
     Task<NodeMetricsReply> GetNodeMetricsAsync(CancellationToken cancellationToken);
 }

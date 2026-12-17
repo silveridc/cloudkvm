@@ -1,6 +1,6 @@
 namespace Control.Services;
 
-/// <summary>每 10 秒续期本实例存活标记的后台服务。</summary>
+// Refreshes the 30-second owner lease every 10 seconds; failures do not stop the loop.
 public sealed class ControlInstanceHeartbeatService(OperationCache operationCache, ILogger<ControlInstanceHeartbeatService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

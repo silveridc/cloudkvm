@@ -1,0 +1,155 @@
+import type { AdminActor, AdminLogin, CurrentAdmin } from './resource-types';
+import type {
+    AcceptedOperation, Bridge, BridgeType, ClusterNode, ConfigUpdate, CreateNatRequest,
+    CreateVmRequest, HostStatus, NatRule, Operation, OperationSummary, PowerAction,
+    OperationPage, OperationFilters, SystemDisk, UpdateConfigRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmConfig, VncConsole,
+} from './types';
+
+export const ADMIN_API_PREFIX = '/api/v1/admin';
+
+interface Envelope<T> { status: number; message: string; data: T | null; time: number }
+export class ApiError extends Error {
+    constructor(message: string, public readonly httpStatus = 0, public readonly details: unknown = null) {
+        super(message);
+        this.name = 'ApiError';
+    }
+}
+export function errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : '请求失败，请稍后重试。';
+}
+export function apiPath(node: string, suffix = ''): string {
+    return `${ADMIN_API_PREFIX}/clusters/${encodeURIComponent(node)}${suffix}`;
+}
+export function vmPath(node: string, name: string, suffix = ''): string {
+    return apiPath(node, `/vms/${encodeURIComponent(name)}${suffix}`);
+}
+export function isTerminal(operation: Pick<Operation, 'status'>): boolean {
+    return ['succeeded', 'failed', 'aborted'].includes(operation.status);
+}
+export function consoleUrl(path: string, origin: string): string {
+    const url = new URL(path, origin);
+    if (url.origin !== origin || url.pathname !== '/noVNC/vnc_lite.html' || url.protocol !== 'https:') {
+        throw new ApiError('控制台地址不安全；请在 HTTPS 同源环境中打开。');
+    }
+    return url.href;
+}
+export function hasPermission(actor: AdminActor, permission: string): boolean {
+    if (permission === 'access.manage' && actor.role !== 'administrator') return false;
+    return actor.permissions?.includes(permission) === true;
+}
+export function canAccessNode(actor: AdminActor, node: string): boolean {
+    return Boolean(node.trim()) && (actor.allNodes || actor.nodes.some(name => name.toLowerCase() === node.toLowerCase()));
+}
+export function canWriteNode(actor: AdminActor, node: string): boolean {
+    return canAccessNode(actor, node) && actor.permissions?.some(permission => ['vm.create', 'vm.power', 'vm.delete', 'vm.configure', 'vm.resize', 'vm.console', 'vm.adopt', 'network.bridge.create', 'network.bridge.delete', 'network.nat.create', 'network.nat.delete'].includes(permission));
+}
+function validateApiPath(path: string): void {
+    if (!path.startsWith(`${ADMIN_API_PREFIX}/`) || /[\\#\s]/.test(path)) throw new ApiError('不支持的 API 地址。');
+    const pathname = path.split('?')[0] || '';
+    try {
+        const segments = pathname.split('/');
+        if (segments.some(segment => {
+            const decoded = decodeURIComponent(segment);
+            return decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') || [...decoded].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
+        })) throw new Error('Invalid path segment');
+    } catch { throw new ApiError('不支持的 API 地址。'); }
+    const url = new URL(path, location.origin);
+    if (url.origin !== location.origin || url.pathname !== pathname || !url.pathname.startsWith(`${ADMIN_API_PREFIX}/`)) throw new ApiError('不支持的 API 地址。');
+}
+function detailMessage(data: unknown): string {
+    if (!data || typeof data !== 'object') return '';
+    if ('errors' in data && data.errors && typeof data.errors === 'object') {
+        return Object.entries(data.errors).map(([field, values]) => `${field}: ${Array.isArray(values) ? values.join('；') : String(values)}`).join('\n');
+    }
+    return 'detail' in data && typeof data.detail === 'string' ? data.detail : '';
+}
+
+export class ApiClient {
+    constructor(private readonly token: string, private readonly unauthorized: () => void = () => {}) {}
+
+    async request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal, idempotencyKey?: string, timeoutMs = 40_000): Promise<{ data: T; location: string | null }> {
+        validateApiPath(path);
+        const controller = new AbortController();
+        const abort = () => controller.abort(signal?.reason);
+        if (signal?.aborted) abort();
+        else signal?.addEventListener('abort', abort, { once: true });
+        const timeout = setTimeout(() => controller.abort(new DOMException('请求超时', 'TimeoutError')), timeoutMs);
+        try {
+            const headers = new Headers({ Accept: 'application/json', 'Accept-Language': 'zh-CN' });
+            if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
+            if (body !== undefined) headers.set('Content-Type', 'application/json');
+            if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
+            const response = await fetch(path, {
+                method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+                credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: controller.signal,
+            });
+            if (response.status === 401) this.unauthorized();
+            let envelope: Envelope<T>;
+            try { envelope = await response.json() as Envelope<T>; }
+            catch { throw new ApiError(`服务返回了无法解析的响应（HTTP ${response.status}）。`, response.status); }
+            if (!response.ok || envelope.status !== 200100) {
+                const details = detailMessage(envelope.data);
+                throw new ApiError(`${envelope.message || `HTTP ${response.status}`}${details ? `\n${details}` : ''}`, response.status, envelope.data);
+            }
+            if (envelope.data == null) {
+                if (method === 'DELETE' && !path.startsWith(`${ADMIN_API_PREFIX}/clusters/`)) return { data: { deleted: true } as T, location: response.headers.get('Location') };
+                if (method === 'POST' && path === `${ADMIN_API_PREFIX}/auth/logout`) return { data: null as T, location: null };
+                throw new ApiError('服务未返回所需数据。', response.status);
+            }
+            return { data: envelope.data, location: response.headers.get('Location') };
+        } catch (error) {
+            if (error instanceof ApiError || signal?.aborted) throw error;
+            if (controller.signal.aborted) throw new ApiError(method === 'GET' ? '请求超时，请刷新重试。' : idempotencyKey ? '请求超时。变更可能已被受理；请查看操作记录，或使用原幂等键重试。' : '请求超时。请求可能已生效，请刷新确认后再操作。');
+            throw new ApiError(idempotencyKey ? '无法连接管理服务。请检查网络和 HTTPS 证书；变更请求可以使用原幂等键重试。' : '无法连接管理服务。请检查网络和 HTTPS 证书；如已提交变更，请刷新确认结果。');
+        } finally {
+            clearTimeout(timeout);
+            signal?.removeEventListener('abort', abort);
+        }
+    }
+    private async get<T>(path: string, signal?: AbortSignal): Promise<T> { return (await this.request<T>(path, 'GET', undefined, signal)).data; }
+    private async enqueue(path: string, method: string, body: unknown, key: string): Promise<AcceptedOperation> {
+        const reply = await this.request<Operation>(path, method, body, undefined, key);
+        return { operation: reply.data, location: reply.location || apiPath(reply.data.node, `/operations/${encodeURIComponent(reply.data.id)}`) };
+    }
+    async login(userName: string, password: string): Promise<AdminLogin> { return (await this.request<AdminLogin>(`${ADMIN_API_PREFIX}/auth/login`, 'POST', { userName, password })).data; }
+    me(signal?: AbortSignal) { return this.get<CurrentAdmin>(`${ADMIN_API_PREFIX}/auth/me`, signal); }
+    async logout(): Promise<void> { await this.request<null>(`${ADMIN_API_PREFIX}/auth/logout`, 'POST'); }
+    clusters(signal?: AbortSignal) { return this.get<ClusterNode[]>(`${ADMIN_API_PREFIX}/clusters`, signal); }
+    host(node: string, signal?: AbortSignal) { return this.get<HostStatus>(apiPath(node), signal); }
+    vms(node: string, signal?: AbortSignal) { return this.get<Vm[]>(apiPath(node, '/vms'), signal); }
+    vm(node: string, name: string, signal?: AbortSignal) { return this.get<Vm>(vmPath(node, name), signal); }
+    config(node: string, name: string, signal?: AbortSignal) { return this.get<VmConfig>(vmPath(node, name, '/config'), signal); }
+    adoptionCandidates(node: string, signal?: AbortSignal) { return this.get<VmAdoptionCandidates>(apiPath(node, '/adoptions/candidates'), signal); }
+    adoptionPreview(node: string, name: string, signal?: AbortSignal) { return this.get<VmAdoptionPreview>(vmPath(node, name, '/adoption'), signal); }
+    adoptVm(node: string, name: string, request: VmAdoptionRequest, key: string) { return this.enqueue(vmPath(node, name, '/adoption'), 'POST', request, key); }
+    createVm(node: string, request: CreateVmRequest, key: string) { return this.enqueue(apiPath(node, '/vms'), 'POST', request, key); }
+    power(node: string, name: string, action: PowerAction, key: string) { return this.enqueue(vmPath(node, name, '/power'), 'POST', { action }, key); }
+    deleteVm(node: string, name: string, expectedUuid: string, force: boolean, deleteStorage: boolean, key: string) {
+        if (!expectedUuid) throw new ApiError('删除必须绑定当前虚拟机 UUID。');
+        return this.enqueue(vmPath(node, name, `?force=${force}&deleteStorage=${deleteStorage}&expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE', undefined, key);
+    }
+    async updateConfig(node: string, name: string, request: UpdateConfigRequest) { return (await this.request<ConfigUpdate>(vmPath(node, name, '/config'), 'PUT', request)).data; }
+    async resize(node: string, name: string, sizeGiB: number) { return (await this.request<SystemDisk>(vmPath(node, name, '/disk'), 'PUT', { sizeGiB })).data; }
+    async console(node: string, name: string) { return (await this.request<VncConsole>(vmPath(node, name, '/consoles'), 'POST')).data; }
+    bridges(node: string, signal?: AbortSignal) { return this.get<Bridge[]>(apiPath(node, '/networks/bridges'), signal); }
+    createBridge(node: string, request: { name: string; type: BridgeType; ports: string[] }, key: string) { return this.enqueue(apiPath(node, '/networks/bridges'), 'POST', request, key); }
+    deleteBridge(node: string, bridge: Bridge, key: string) { return this.enqueue(apiPath(node, `/networks/bridges/${encodeURIComponent(bridge.name)}?type=${encodeURIComponent(bridge.type)}`), 'DELETE', undefined, key); }
+    natRules(node: string, signal?: AbortSignal) { return this.get<NatRule[]>(apiPath(node, '/networks/natrules'), signal); }
+    createNat(node: string, request: CreateNatRequest, key: string) { return this.enqueue(apiPath(node, '/networks/natrules'), 'POST', request, key); }
+    deleteNat(node: string, id: string, key: string) { return this.enqueue(apiPath(node, `/networks/natrules/${encodeURIComponent(id)}`), 'DELETE', undefined, key); }
+    operations(node: string, before?: string, signal?: AbortSignal) {
+        const query = new URLSearchParams({ limit: '50' });
+        if (before) query.set('before', before);
+        return this.get<OperationSummary[]>(apiPath(node, `/operations?${query}`), signal);
+    }
+    async updateMetadata(node: string, vm: Vm, displayName: string, notes: string) {
+        return (await this.request<Vm['metadata']>(vmPath(node, vm.name, '/metadata'), 'PUT', { nodeId: vm.nodeId, uuid: vm.uuid, revision: vm.metadata?.revision ?? 0, displayName, notes })).data;
+    }
+    operationsPage(node: string, filters: OperationFilters = {}, cursor?: string, signal?: AbortSignal) {
+        const query = new URLSearchParams({ limit: '50' });
+        for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
+        if (cursor) query.set('cursor', cursor);
+        return this.get<OperationPage>(apiPath(node, `/operations/page?${query}`), signal);
+    }
+    operation(node: string, id: string, waitSeconds = 0, signal?: AbortSignal) { return this.get<Operation>(apiPath(node, `/operations/${encodeURIComponent(id)}?waitSeconds=${waitSeconds}`), signal); }
+}

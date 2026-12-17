@@ -1,0 +1,14 @@
+.image-lookup { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 24px; }
+.image-lookup-actions { display: flex; align-items: center; gap: 10px; width: min(100%, 420px); }
+.image-lookup-actions .semi-input-wrapper { min-width: 0; }
+.image-directory { padding: 12px 16px; border-radius: 10px; background: var(--app-bg); line-height: 1.7; }
+.image-directory code { color: var(--app-accent); margin-left: 8px; }
+.image-directory p, .image-registration > p { margin-top: 6px; color: var(--app-secondary); font-size: 12px; line-height: 1.7; }
+.image-registration .form-field > small { overflow-wrap: anywhere; }
+.image-path-error { color: var(--semi-color-danger); font-size: 12px; }
+.image-metadata { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 12px; }
+.image-metadata .form-field { margin: 0 0 8px; }
+@media (max-width: 560px) {
+    .image-metadata { grid-template-columns: 1fr 1fr; }
+    .image-metadata .form-field:first-child { grid-column: 1 / -1; }
+}
