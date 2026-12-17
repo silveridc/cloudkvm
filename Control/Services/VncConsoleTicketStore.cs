@@ -1,15 +1,13 @@
 using Control.Model;
+using Microsoft.Extensions.Caching.Distributed;
+using StackExchange.Redis;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Options;
-using StackExchange.Redis;
 
 namespace Control.Services;
 
-/// <summary>VNC 一次性票据存取：创建、取用即删与过期清理，支持 Redis 或本地缓存。</summary>
 public sealed class VncConsoleTicketStore(
     IDistributedCache cache,
     IOptions<Model.Options.CacheOptions> options,
@@ -33,15 +31,22 @@ public sealed class VncConsoleTicketStore(
         }
         else
         {
-            await cache.SetStringAsync(Key(token), json, new DistributedCacheEntryOptions
-            {
-                AbsoluteExpiration = expiresAt
-            }, cancellationToken);
+            await cache.SetStringAsync(
+                Key(token),
+                json,
+                new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpiration = expiresAt,
+                },
+                cancellationToken);
             _localTickets[token] = 0;
         }
+
         return new VncTicketCreation(token, password, expiresAt);
     }
 
+    // Redis GETDEL consumes atomically across instances; the fallback lock is process-local.
+    // Expired tickets are consumed but never returned.
     public async Task<VncConsoleTicket?> TakeAsync(string token, CancellationToken cancellationToken)
     {
         string key = Key(token);
@@ -67,6 +72,7 @@ public sealed class VncConsoleTicketStore(
                 _localLock.Release();
             }
         }
+
         _localTickets.TryRemove(token, out _);
 
         VncConsoleTicket? ticket = json is null ? null : JsonSerializer.Deserialize<VncConsoleTicket>(json, _jsonOptions);

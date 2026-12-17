@@ -1,10 +1,14 @@
 namespace Control.Services;
 
-/// <summary>操作入队结果。</summary>
 public enum OperationEnqueueResult
 {
     Created,
+
+    // Same scoped key and request fingerprint; reuse without executing again.
     Existing,
+
+    // Same scoped key with a different request fingerprint.
     Conflict,
-    QueueFull
+
+    QueueFull,
 }

@@ -1,6 +1,5 @@
 namespace Control.Model.Response;
 
-/// <summary>虚拟机信息。</summary>
 public sealed record VirtualMachineResponse(
     string Name,
     string Uuid,
@@ -8,8 +7,16 @@ public sealed record VirtualMachineResponse(
     VirtualMachineState State,
     ulong MemoryMiB,
     uint VirtualCpuCount,
-    bool Persistent)
+    bool Persistent,
+    bool ConfigOnly = false,
+    bool FullAdopted = false)
 {
-    // 来自后台指标存储的快照（可用时才有值），不按需现场采集。
+    // Last background sample, or null when unavailable; never collected on demand.
     public ClusterVirtualMachineMetricsResponse? Metrics { get; init; }
+
+    public string? NodeId { get; init; }
+
+    public string? PrimaryIp { get; init; }
+
+    public Resources.VirtualMachineMetadata? Metadata { get; init; }
 }

@@ -1,14 +1,15 @@
+using Cluster.Interface;
 using System.Security.Cryptography;
 using System.Text;
-using Cluster.Interface;
 
 namespace Cluster.Services;
 
-/// <summary>按名称串行化虚拟机操作：名称哈希到固定信号量槽位，同一台机器的创建/删除/改配/扩容互斥。</summary>
+// SHA-256 maps names to fixed process-local slots, serializing lifecycle and config changes.
+// Hash collisions also serialize unrelated guests.
 public sealed class VirtualMachineLockManager : IVirtualMachineLockManager
 {
-    private const int SlotCount = 256;
-    private static readonly SemaphoreSlim[] _slots = Enumerable.Range(0, SlotCount).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private const int _slotCount = 256;
+    private static readonly SemaphoreSlim[] _slots = Enumerable.Range(0, _slotCount).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     public async Task<T> RunAsync<T>(string name, Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
     {
@@ -41,6 +42,6 @@ public sealed class VirtualMachineLockManager : IVirtualMachineLockManager
     private static SemaphoreSlim GetSlot(string name)
     {
         uint hash = BitConverter.ToUInt32(SHA256.HashData(Encoding.UTF8.GetBytes(name)), 0);
-        return _slots[hash % (uint)SlotCount];
+        return _slots[hash % _slotCount];
     }
 }

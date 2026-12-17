@@ -1,3 +1,4 @@
+global using Asp.Versioning;
 global using Control.Model.Options;
 global using Control.Model.Response;
 global using Microsoft.AspNetCore.Http;

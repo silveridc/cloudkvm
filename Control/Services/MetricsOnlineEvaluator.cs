@@ -1,6 +1,6 @@
 namespace Control.Services;
 
-/// <summary>online/offline 判定：最后一次成功采样的时间距今不超过 N 个轮询周期即视为在线。</summary>
+// Online means the last successful sample is within the allowed number of poll intervals.
 public static class MetricsOnlineEvaluator
 {
     public static bool IsOnline(DateTimeOffset? lastSeenUtc, DateTimeOffset nowUtc, TimeSpan pollInterval, int offlineAfterMissedPolls)
@@ -9,6 +9,7 @@ public static class MetricsOnlineEvaluator
         {
             return false;
         }
+
         return nowUtc - lastSeen <= TimeSpan.FromTicks(pollInterval.Ticks * offlineAfterMissedPolls);
     }
 }

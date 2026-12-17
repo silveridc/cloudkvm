@@ -1,37 +1,42 @@
-using System.Collections.Concurrent;
 using Control.Interface;
-using Control.Model.Options;
+using Control.Resources;
 using Grpc.Core;
-using Kvm.Contracts;
+using Kvm.Protos;
+using System.Collections.Concurrent;
 
 namespace Control.Services;
 
-/// <summary>
-/// 后台按固定间隔轮询所有配置节点的指标快照（有限并发），结果写入共享 MetricsStore；
-/// 聚合读只从 store 取数，不在请求路径现场 fan-out。
-/// </summary>
+// Polls configured nodes with bounded concurrency; request-path aggregates read MetricsStore only.
 public sealed class MetricsPollingService(
     IClusterClientFactory clusterClientFactory,
-    IOptionsMonitor<ClustersOptions> clustersOptions,
+    INodeRegistry nodeRegistry,
     IOptionsMonitor<ClusterMetricsOptions> metricsOptions,
     MetricsStore metricsStore,
+    MetricsHistoryStore history,
     ILogger<MetricsPollingService> logger) : BackgroundService
 {
-    private const int CallTimeoutSeconds = 10;
+    private const int _callTimeoutSeconds = 10;
 
-    private const string UnimplementedError = "The cluster agent does not implement metrics collection; upgrade the cluster agent.";
+    private const string _unimplementedError = "The cluster agent does not implement metrics collection; upgrade the cluster agent.";
 
-    // 每个节点只在连续失败（或首次 Unimplemented）时记一次 Warning，之后降为 Debug，避免刷日志。
+    // Warn once per failure streak, then use Debug until recovery.
     private readonly ConcurrentDictionary<string, bool> _failingNodes = new(StringComparer.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using PeriodicTimer timer = new(TimeSpan.FromSeconds(Math.Max(1, metricsOptions.CurrentValue.PollIntervalSeconds)));
+        DateTimeOffset nextCleanup = DateTimeOffset.MinValue;
         while (true)
         {
             await PollAllNodesAsync(stoppingToken);
             try
             {
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                if (now >= nextCleanup)
+                {
+                    nextCleanup = await CleanupAsync(now, stoppingToken);
+                }
+
                 if (!await timer.WaitForNextTickAsync(stoppingToken))
                 {
                     return;
@@ -44,23 +49,40 @@ public sealed class MetricsPollingService(
         }
     }
 
+    private async Task<DateTimeOffset> CleanupAsync(DateTimeOffset now, CancellationToken stoppingToken)
+    {
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            bool more = await history.PruneAsync(now, timeout.Token);
+            return more ? now : now.AddMinutes(1);
+        }
+        catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "Unable to prune expired virtual machine metrics.");
+            return now.AddMinutes(1);
+        }
+    }
+
     private async Task PollAllNodesAsync(CancellationToken stoppingToken)
     {
-        Dictionary<string, ClusterNodeOptions> nodes = clustersOptions.CurrentValue.Nodes;
+        IReadOnlyList<NodeConnection> nodes = nodeRegistry.GetNodes();
         if (nodes.Count == 0)
         {
             return;
         }
+
         ClusterMetricsOptions options = metricsOptions.CurrentValue;
         int concurrency = Math.Clamp(options.MaxConcurrentPolls, 1, nodes.Count);
         using SemaphoreSlim gate = new(concurrency, concurrency);
         try
         {
-            await Task.WhenAll(nodes.Keys.Select(async node =>
+            await Task.WhenAll(nodes.Select(async connection =>
             {
                 try
                 {
-                    await PollNodeAsync(node, gate, stoppingToken);
+                    await PollNodeAsync(connection, gate, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -72,12 +94,13 @@ public sealed class MetricsPollingService(
         }
     }
 
-    private async Task PollNodeAsync(string node, SemaphoreSlim gate, CancellationToken stoppingToken)
+    private async Task PollNodeAsync(NodeConnection connection, SemaphoreSlim gate, CancellationToken stoppingToken)
     {
+        string node = connection.Name;
         await gate.WaitAsync(stoppingToken);
         try
         {
-            if (!clusterClientFactory.TryCreate(node, out ClusterAgent.ClusterAgentClient? client) || client is null)
+            if (connection.Id is not string nodeId || !clusterClientFactory.TryCreate(node, nodeId, connection.AgentId, out ClusterAgent.ClusterAgentClient? client) || client is null)
             {
                 RecordFailure(node, "The node address or RPC token is not configured.");
                 return;
@@ -88,17 +111,18 @@ public sealed class MetricsPollingService(
             {
                 reply = await client.GetNodeMetricsAsync(
                     new NodeMetricsRequest(),
-                    deadline: DateTime.UtcNow.AddSeconds(CallTimeoutSeconds),
+                    deadline: DateTime.UtcNow.AddSeconds(_callTimeoutSeconds),
                     cancellationToken: stoppingToken);
             }
             catch (RpcException exception) when (exception.StatusCode == StatusCode.Unimplemented)
             {
-                // 旧版 Cluster 没有指标 RPC：让节点保持离线降级，不崩进程、不刷日志。
-                metricsStore.RecordFailure(node, UnimplementedError);
+                // Older agents lack this RPC; retain the last-good sample and warn only once.
+                metricsStore.RecordFailure(node, _unimplementedError);
                 if (_failingNodes.TryAdd(node, true))
                 {
                     logger.LogWarning("The cluster agent for node {Node} does not implement metrics collection; node metrics stay disabled until the agent is upgraded.", node);
                 }
+
                 return;
             }
             catch (RpcException exception)
@@ -112,10 +136,22 @@ public sealed class MetricsPollingService(
                 return;
             }
 
-            metricsStore.RecordSuccess(node, reply, DateTimeOffset.UtcNow);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            NodeMetricsEntry entry = metricsStore.RecordSuccess(node, reply, now, nodeId, connection.AgentId);
             if (_failingNodes.TryRemove(node, out _))
             {
                 logger.LogInformation("Node {Node} responded to metrics collection again.", node);
+            }
+
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            try
+            {
+                await history.RecordAsync(entry, timeout.Token);
+            }
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning(exception, "Unable to persist virtual machine metrics for node {Node}.", node);
             }
         }
         finally

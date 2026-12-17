@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Control.Model.Options;
 
-/// <summary>节点指标轮询配置。</summary>
 public sealed class ClusterMetricsOptions
 {
     public const string SectionName = "ClusterMetrics";

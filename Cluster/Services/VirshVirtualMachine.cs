@@ -1,6 +1,5 @@
 namespace Cluster.Services;
 
-/// <summary>virsh dominfo 解析出的虚拟机概要。</summary>
 public sealed record VirshVirtualMachine(
     string Name,
     string Uuid,
@@ -9,4 +8,6 @@ public sealed record VirshVirtualMachine(
     ulong MemoryMiB,
     uint VirtualCpuCount,
     bool Persistent,
-    ulong UsedMemoryMiB = 0);
+    ulong UsedMemoryMiB = 0,
+    bool ConfigOnly = false,
+    bool FullAdopted = false);

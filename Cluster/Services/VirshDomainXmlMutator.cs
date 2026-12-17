@@ -3,9 +3,11 @@ using System.Xml.Linq;
 
 namespace Cluster.Services;
 
-/// <summary>对 dumpxml 输出做纯变换：只改 memory/currentMemory/vcpu 后重新 define，避免 undefine 窗口。</summary>
+// Changes only CPU and memory so redefine preserves the rest of the domain without undefine.
 public static class VirshDomainXmlMutator
 {
+    // Writes memory/currentMemory in KiB and removes vcpu's current attribute.
+    // Returns unformatted XML suitable for virsh define.
     public static string WithCpuAndMemory(string xml, uint virtualCpuCount, ulong memoryKiB)
     {
         XDocument document = XDocument.Parse(xml, LoadOptions.None);
@@ -24,6 +26,7 @@ public static class VirshDomainXmlMutator
             currentMemory = new XElement("currentMemory");
             memory.AddAfterSelf(currentMemory);
         }
+
         SetKiBValue(currentMemory, memoryKiBText);
 
         XElement vcpu = root.Element("vcpu") ?? throw new InvalidOperationException("The domain XML does not contain a vcpu element.");
@@ -36,6 +39,6 @@ public static class VirshDomainXmlMutator
     private static void SetKiBValue(XElement element, string memoryKiBText)
     {
         element.SetValue(memoryKiBText);
-        element.Attribute("unit")?.Remove();
+        element.SetAttributeValue("unit", "KiB");
     }
 }

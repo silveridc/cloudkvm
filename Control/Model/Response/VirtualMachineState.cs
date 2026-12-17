@@ -1,14 +1,24 @@
 namespace Control.Model.Response;
 
-/// <summary>虚拟机运行状态。</summary>
 public enum VirtualMachineState
 {
     Unspecified,
+
     Running,
+
+    // Waiting for I/O.
     Blocked,
+
+    // CPU execution is paused; memory is retained.
     Paused,
+
+    // Shutdown is in progress; Shutoff means the VM is no longer running.
     Shutdown,
+
     Shutoff,
+
     Crashed,
-    PowerManagementSuspended
+
+    // Suspended by power management, such as S3.
+    PowerManagementSuspended,
 }

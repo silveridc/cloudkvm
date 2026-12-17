@@ -1,18 +1,20 @@
 namespace Cluster.Services;
 
-/// <summary>一个已开启的 VNC 会话，持有需随会话释放的 websockify 进程与令牌文件。</summary>
 public sealed class VncConsoleSession(
     string id,
     string virtualMachineName,
     DateTimeOffset expiresAt,
-    int websockifyPort,
-    string tokenFilePath,
-    System.Diagnostics.Process websockifyProcess)
+    int vncPort)
 {
+    // Lowercase hex from 32 random bytes.
     public string Id { get; } = id;
+
+    // Only one session per guest may exist at a time.
     public string VirtualMachineName { get; } = virtualMachineName;
+
+    // UTC deadline; proxy connections are actively closed on expiry.
     public DateTimeOffset ExpiresAt { get; } = expiresAt;
-    public int WebsockifyPort { get; } = websockifyPort;
-    public string TokenFilePath { get; } = tokenFilePath;
-    public System.Diagnostics.Process WebsockifyProcess { get; } = websockifyProcess;
+
+    // Host loopback port, calculated as 5900 plus the VNC display number.
+    public int VncPort { get; } = vncPort;
 }

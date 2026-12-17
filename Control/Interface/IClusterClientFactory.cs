@@ -1,7 +1,14 @@
 namespace Control.Interface;
 
-/// <summary>按节点名创建集群 gRPC 客户端的工厂契约。</summary>
 public interface IClusterClientFactory
 {
-    bool TryCreate(string node, out Kvm.Contracts.ClusterAgent.ClusterAgentClient? client);
+    // Node names are case-insensitive; non-HTTPS endpoints or missing RPC tokens are unavailable.
+    bool TryCreate(string node, out Kvm.Protos.ClusterAgent.ClusterAgentClient? client);
+
+    // Identity-sensitive clients must recheck the directory binding at each RPC invocation.
+    bool TryCreate(string node, string expectedNodeId, string? expectedAgentId, out Kvm.Protos.ClusterAgent.ClusterAgentClient? client)
+    {
+        client = null;
+        return false;
+    }
 }

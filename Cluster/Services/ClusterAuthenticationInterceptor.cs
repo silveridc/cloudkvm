@@ -5,10 +5,10 @@ using System.Text;
 
 namespace Cluster.Services;
 
-/// <summary>集群 gRPC 服务端的令牌认证拦截器，按请求头做恒定时间比对。</summary>
+// Compares hashed Bearer tokens from the authorization metadata in constant time.
 public sealed class ClusterAuthenticationInterceptor(IOptions<Models.Options.RpcOptions> options) : Interceptor
 {
-    private const string TokenHeader = "x-kvmcontrol-token";
+    private const string _tokenHeader = "authorization";
 
     public override Task<TResponse> UnaryServerHandler<TRequest, TResponse>(
         TRequest request,
@@ -41,8 +41,22 @@ public sealed class ClusterAuthenticationInterceptor(IOptions<Models.Options.Rpc
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Cluster RPC token is not configured."));
         }
 
-        string? suppliedToken = context.RequestHeaders.GetValue(TokenHeader);
-        if (!FixedTimeEquals(token, suppliedToken))
+        Metadata.Entry[] entries = context.RequestHeaders
+            .Where(entry => !entry.IsBinary && entry.Key.Equals(_tokenHeader, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (entries.Length != 1)
+        {
+            throw new RpcException(new Status(StatusCode.Unauthenticated, "Cluster RPC authentication failed."));
+        }
+
+        string headerValue = entries[0].Value;
+        if (!headerValue.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new RpcException(new Status(StatusCode.Unauthenticated, "Cluster RPC authentication failed."));
+        }
+
+        string suppliedToken = headerValue[7..];
+        if (string.IsNullOrWhiteSpace(suppliedToken) || !FixedTimeEquals(token, suppliedToken))
         {
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Cluster RPC authentication failed."));
         }
@@ -54,6 +68,7 @@ public sealed class ClusterAuthenticationInterceptor(IOptions<Models.Options.Rpc
         {
             return false;
         }
+
         byte[] expectedBytes = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
         byte[] actualBytes = SHA256.HashData(Encoding.UTF8.GetBytes(actual));
         return CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);

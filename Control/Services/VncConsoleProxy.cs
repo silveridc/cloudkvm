@@ -1,15 +1,17 @@
+using Control.Interface;
 using Control.Model;
-using System.Net.WebSockets;
 using Google.Protobuf;
 using Grpc.Core;
-using Kvm.Contracts;
-using Control.Interface;
+using Kvm.Protos;
+using System.Net.WebSockets;
 
 namespace Control.Services;
 
 public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, VncConsoleTicketStore ticketStore)
 {
-    private const int MaximumFrameBytes = 1024 * 1024;
+    private const int _maximumFrameBytes = 1024 * 1024;
+
+    // Require a same-origin WebSocket and consume the one-use cookie before accepting the connection.
     public async Task ProxyAsync(HttpContext context)
     {
         if (!context.WebSockets.IsWebSocketRequest
@@ -19,6 +21,7 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
+
         VncConsoleTicket? ticket = await ticketStore.TakeAsync(ticketToken, context.RequestAborted);
         context.Response.Cookies.Delete("kvm-console-ticket", new CookieOptions { Path = "/api/v1/consoles" });
         if (ticket is null)
@@ -27,12 +30,14 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
             return;
         }
 
-        using WebSocket browserSocket = await context.WebSockets.AcceptWebSocketAsync();
+        string? subProtocol = context.WebSockets.WebSocketRequestedProtocols.Contains("binary", StringComparer.Ordinal) ? "binary" : null;
+        using WebSocket browserSocket = await context.WebSockets.AcceptWebSocketAsync(subProtocol);
         if (!clusterClientFactory.TryCreate(ticket.Node, out ClusterAgent.ClusterAgentClient? client) || client is null)
         {
             await browserSocket.CloseOutputAsync(WebSocketCloseStatus.EndpointUnavailable, Resources.Localization.API.resource_not_found, CancellationToken.None);
             return;
         }
+
         AsyncDuplexStreamingCall<VncProxyFrame, VncProxyFrame> clusterCall = client.ProxyVnc(cancellationToken: context.RequestAborted);
         using CancellationTokenSource proxyCancellation = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         try
@@ -40,7 +45,8 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
             await clusterCall.RequestStream.WriteAsync(new VncProxyFrame { SessionId = ticket.ClusterSessionId }, proxyCancellation.Token);
             Task browserToCluster = CopyBrowserToClusterAsync(browserSocket, clusterCall.RequestStream, proxyCancellation.Token);
             Task clusterToBrowser = CopyClusterToBrowserAsync(browserSocket, clusterCall.ResponseStream, proxyCancellation.Token);
-            // 任一方向结束后即取消另一方向，避免对端阻塞、以及 CompleteAsync 与在飞 WriteAsync 竞态。
+
+            // Cancel the other direction, then await both copies before CompleteAsync to avoid racing in-flight writes.
             await Task.WhenAny(browserToCluster, clusterToBrowser);
             proxyCancellation.Cancel();
             await IgnoreCancellationAsync(browserToCluster);
@@ -51,7 +57,7 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
             }
             catch (RpcException)
             {
-                // 调用已被对端终止，无需再半关闭。
+                // The peer already terminated the call; no half-close is needed.
             }
         }
         finally
@@ -71,6 +77,7 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
         {
             return false;
         }
+
         return Uri.TryCreate(origin, UriKind.Absolute, out Uri? originUri)
             && string.Equals(originUri.Scheme, context.Request.Scheme, StringComparison.OrdinalIgnoreCase)
             && string.Equals(originUri.Authority, context.Request.Host.Value, StringComparison.OrdinalIgnoreCase);
@@ -87,16 +94,18 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
             {
                 return;
             }
+
             if (result.MessageType != WebSocketMessageType.Binary)
             {
                 throw new WebSocketException("VNC proxy only accepts binary WebSocket frames.");
             }
 
-            if (message.Length + result.Count > MaximumFrameBytes)
+            if (message.Length + result.Count > _maximumFrameBytes)
             {
                 await browserSocket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "VNC frame exceeded the maximum size.", CancellationToken.None);
                 return;
             }
+
             message.Write(buffer, 0, result.Count);
             if (!result.EndOfMessage)
             {
@@ -117,11 +126,13 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
             {
                 continue;
             }
-            if (frame.Data.Length > MaximumFrameBytes)
+
+            if (frame.Data.Length > _maximumFrameBytes)
             {
                 await browserSocket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "VNC frame exceeded the maximum size.", CancellationToken.None);
                 return;
             }
+
             await browserSocket.SendAsync(frame.Data.Memory, WebSocketMessageType.Binary, true, cancellationToken);
         }
     }

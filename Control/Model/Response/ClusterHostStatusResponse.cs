@@ -1,6 +1,5 @@
 namespace Control.Model.Response;
 
-/// <summary>单个集群节点的宿主机状态。</summary>
 public sealed record ClusterHostStatusResponse(
     string Node,
     string HostName,
@@ -8,6 +7,6 @@ public sealed record ClusterHostStatusResponse(
     string HypervisorType,
     string HypervisorVersion)
 {
-    // 来自后台指标存储的快照，不按需现场采集。
+    // Last background sample, or null before the first sample; never collected on demand.
     public ClusterHostMetricsResponse? Metrics { get; init; }
 }

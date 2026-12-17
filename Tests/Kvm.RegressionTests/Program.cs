@@ -1,9 +1,11 @@
-/// KvmControl 回归测试入口：以普通控制台程序验证操作缓存、队列、票据存储与解析器等核心约束，断言失败即退出。
+extern alias ClusterApp;
+
+using ClusterApp::Cluster.Services;
+using Control.Model;
 using Control.Model.Options;
 using Control.Model.Response;
 using Control.Services;
-using Cluster.Services;
-using Kvm.Contracts;
+using Kvm.Protos;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -14,7 +16,27 @@ using StackExchange.Redis;
 MemoryDistributedCache memory = new(Options.Create(new MemoryDistributedCacheOptions()));
 await RunAsync("memory", memory, null);
 await RunVirtualMachineConfigurationTestsAsync();
+await RunVncDisplayTestsAsync();
 await RunNodeMetricsTestsAsync();
+await PersistenceRegressionTests.RunPersistenceRegressionTestsAsync();
+await Kvm.RegressionTests.MetricsHistoryRegressionTests.RunMetricsHistoryRegressionTestsAsync();
+await InventoryRegressionTests.RunInventoryRegressionTestsAsync();
+await ResourceRegressionTests.RunResourceRegressionTestsAsync();
+await AuthenticationRegressionTests.RunAuthenticationRegressionTestsAsync();
+await RbacRegressionTests.RunRbacRegressionTestsAsync();
+await NodeIdentityMetadataRegressionTests.RunNodeIdentityMetadataRegressionTestsAsync();
+await OperationPageRegressionTests.RunOperationPageRegressionTestsAsync();
+await OperationTimelineRegressionTests.RunOperationTimelineRegressionTestsAsync();
+await ProvisioningLifecycleRegressionTests.RunProvisioningLifecycleRegressionTestsAsync();
+await ImageArtifactRegressionTests.RunImageArtifactRegressionTestsAsync();
+await ImageTransferClusterRegressionTests.RunImageTransferClusterRegressionTestsAsync();
+await IpamRegressionTests.RunIpamRegressionTestsAsync();
+await VmNetworkRegressionTests.RunVmNetworkRegressionTestsAsync();
+await VmCreationCoordinatorRegressionTests.RunVmCreationCoordinatorRegressionTestsAsync();
+await AccessRegressionTests.RunAccessRegressionTestsAsync();
+await AdoptionControlRegressionTests.RunAdoptionControlRegressionTestsAsync();
+await Kvm.RegressionTests.AdoptionRegressionTests.RunAdoptionRegressionTestsAsync();
+await Kvm.RegressionTests.FullAdoptionRegressionTests.RunFullAdoptionRegressionTestsAsync();
 string? connection = Environment.GetEnvironmentVariable("KVM_TEST_REDIS");
 if (string.IsNullOrWhiteSpace(connection))
 {
@@ -29,44 +51,46 @@ else
 static async Task RunAsync(string backend, MemoryDistributedCache memory, IConnectionMultiplexer? redis)
 {
     string prefix = $"KvmControlRegression-{Guid.NewGuid():N}";
-    var options = Options.Create(new CacheOptions { InstanceName = prefix });
-    var cache = new OperationCache(memory, options, new ControlInstance(), redis);
-    var tickets = new VncConsoleTicketStore(memory, options, redis);
-    var otherCache = redis is null ? cache : new OperationCache(memory, options, new ControlInstance(), redis);
-    var otherTickets = redis is null ? tickets : new VncConsoleTicketStore(memory, options, redis);
+    IOptions<CacheOptions> options = Options.Create(new CacheOptions { InstanceName = prefix });
+    OperationCache cache = new(memory, options, new ControlInstance(), redis);
+    VncConsoleTicketStore tickets = new(memory, options, redis);
+    OperationCache otherCache = redis is null ? cache : new OperationCache(memory, options, new ControlInstance(), redis);
+    VncConsoleTicketStore otherTickets = redis is null ? tickets : new VncConsoleTicketStore(memory, options, redis);
     string? operationId = null;
     try
     {
         // Direct reservations reproduce callers that all passed the earlier LookupAsync check.
-        var reservations = await Task.WhenAll(Enumerable.Range(0, 32).Select(i => Task.Run(() =>
+        OperationReservation[] reservations = await Task.WhenAll(Enumerable.Range(0, 32).Select(i => Task.Run(() =>
             (i % 2 == 0 ? cache : otherCache).ReserveAsync("NODE", "vm.create", "same-key", "same-body", CancellationToken.None))));
         operationId = reservations[0].Operation!.Id;
-        Assert(reservations.Count(r => r.Result == OperationEnqueueResult.Created) == 1,
+        Assert(
+            reservations.Count(r => r.Result == OperationEnqueueResult.Created) == 1,
             "Exactly one reservation must be Created.");
-        Assert(reservations.Count(r => r.Result == OperationEnqueueResult.Existing) == 31,
+        Assert(
+            reservations.Count(r => r.Result == OperationEnqueueResult.Existing) == 31,
             "All other reservations must be Existing.");
         Assert(reservations.All(r => r.Operation?.Id == operationId), "All retries must share an operation ID.");
         Console.WriteLine($"PASS {backend}: 32 identical reservations have exactly one winner");
 
-        var repeated = await cache.ReserveAsync("node", "vm.create", "same-key", "same-body", CancellationToken.None);
+        OperationReservation repeated = await cache.ReserveAsync("node", "vm.create", "same-key", "same-body", CancellationToken.None);
         Assert(repeated.Result == OperationEnqueueResult.Existing, "A repeated reservation is not a new task.");
-        var conflict = await cache.ReserveAsync("node", "vm.create", "same-key", "different-body", CancellationToken.None);
+        OperationReservation conflict = await cache.ReserveAsync("node", "vm.create", "same-key", "different-body", CancellationToken.None);
         Assert(conflict.Result == OperationEnqueueResult.Conflict, "Changed payload must conflict.");
-        var lookup = await cache.LookupAsync("node", "vm.create", "same-key", "same-body", CancellationToken.None);
+        OperationReservation? lookup = await cache.LookupAsync("node", "vm.create", "same-key", "same-body", CancellationToken.None);
         Assert(lookup?.Operation?.Id == operationId, "Lookup must return the original operation.");
-        var listed = await cache.ListAsync("node", 10, null, CancellationToken.None);
+        IReadOnlyList<ControlOperation> listed = await cache.ListAsync("node", 10, null, CancellationToken.None);
         Assert(listed.Count == 1 && listed[0].Id == operationId, "The node operation list must contain the reservation.");
         Assert((await cache.ListAsync("other-node", 10, null, CancellationToken.None)).Count == 0, "Operation lists must be isolated by node.");
         Assert((await cache.ListAsync("node", 10, listed[0].CreatedAt, CancellationToken.None)).Count == 0, "The before cursor must exclude the cursor operation.");
         await cache.ReleaseAsync(listed[0], CancellationToken.None);
         Assert((await cache.ListAsync("node", 10, null, CancellationToken.None)).Count == 0, "Released operations must leave the node history.");
-        var replacement = await cache.ReserveAsync("node", "vm.create", "same-key", "same-body", CancellationToken.None);
+        OperationReservation replacement = await cache.ReserveAsync("node", "vm.create", "same-key", "same-body", CancellationToken.None);
         Assert(replacement.Result == OperationEnqueueResult.Created, "A released reservation must be reusable.");
         operationId = replacement.Operation!.Id;
         Console.WriteLine($"PASS {backend}: retry, case normalization, payload conflict, lookup and node history");
 
-        var ticket = await tickets.CreateAsync("node", "test-vm", "test-session", "test-password", CancellationToken.None);
-        var consumed = await Task.WhenAll(Enumerable.Range(0, 32).Select(i => Task.Run(() => (i % 2 == 0 ? tickets : otherTickets).TakeAsync(ticket.Token, CancellationToken.None))));
+        VncTicketCreation ticket = await tickets.CreateAsync("node", "test-vm", "test-session", "test-password", CancellationToken.None);
+        VncConsoleTicket?[] consumed = await Task.WhenAll(Enumerable.Range(0, 32).Select(i => Task.Run(() => (i % 2 == 0 ? tickets : otherTickets).TakeAsync(ticket.Token, CancellationToken.None))));
         Assert(consumed.Count(t => t is not null) == 1, "Only one reader may consume a VNC ticket.");
         Assert(await tickets.TakeAsync(ticket.Token, CancellationToken.None) is null, "Consumed ticket must not be replayed.");
         Console.WriteLine($"PASS {backend}: VNC ticket has exactly one consumer and rejects replay");
@@ -86,16 +110,21 @@ static async Task RunAsync(string backend, MemoryDistributedCache memory, IConne
 
 static void Assert(bool condition, string message)
 {
-    if (!condition) throw new InvalidOperationException(message);
+    if (!condition)
+    {
+        throw new InvalidOperationException(message);
+    }
 }
 
 static void AssertNear(double actual, double expected, double tolerance, string message)
 {
-    Assert(!double.IsNaN(actual) && Math.Abs(actual - expected) <= tolerance,
+    Assert(
+        !double.IsNaN(actual) && Math.Abs(actual - expected) <= tolerance,
         $"{message} Expected {expected.ToString(System.Globalization.CultureInfo.InvariantCulture)}±{tolerance.ToString(System.Globalization.CultureInfo.InvariantCulture)} but got {actual.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");
 }
 
-static void AssertThrows<TException>(Action action, string message) where TException : Exception
+static void AssertThrows<TException>(Action action, string message)
+    where TException : Exception
 {
     try
     {
@@ -109,6 +138,7 @@ static void AssertThrows<TException>(Action action, string message) where TExcep
     {
         throw new InvalidOperationException($"{message} Instead it threw {exception.GetType().Name}.");
     }
+
     throw new InvalidOperationException($"{message} Nothing was thrown.");
 }
 
@@ -172,6 +202,16 @@ static async Task RunVirtualMachineConfigurationTestsAsync()
     Assert(mutatedDefinition.Uuid == definition.Uuid, "The mutated XML must keep the domain UUID.");
     Assert(mutatedDefinition.Disks.Count == 2 && mutatedDefinition.Disks[0].SourceFile == definition.Disks[0].SourceFile, "The mutated XML must keep the disk definitions.");
     Assert(mutated.Contains("machine=\"q35\"", StringComparison.Ordinal) || mutated.Contains("machine='q35'", StringComparison.Ordinal), "The mutated XML must keep the machine type.");
+    string libvirtCanonicalized = dumpXml
+        .Replace("<memory unit='KiB'>4194304</memory>", "<memory unit='KiB'>8388608</memory>", StringComparison.Ordinal)
+        .Replace("<currentMemory unit='KiB'>4194304</currentMemory>", "<currentMemory unit='KiB'>8388608</currentMemory>", StringComparison.Ordinal)
+        .Replace("<vcpu current='2'>4</vcpu>", "<vcpu>8</vcpu>", StringComparison.Ordinal);
+    Assert(
+        string.Equals(
+            VirtualMachineOwnershipPolicy.Fingerprint(mutated),
+            VirtualMachineOwnershipPolicy.Fingerprint(libvirtCanonicalized),
+            StringComparison.Ordinal),
+        "Mutated XML must emit canonical KiB units so post-define fingerprint verification matches libvirt dumpxml.");
     Console.WriteLine("PASS config: CPU and memory mutation for domain redefinition");
 
     // Name and resource validation.
@@ -180,7 +220,7 @@ static async Task RunVirtualMachineConfigurationTestsAsync()
     Assert(!VirtualMachineConfigurationPolicy.IsNameValid("-leading"), "A name must not start with a separator.");
     Assert(!VirtualMachineConfigurationPolicy.IsNameValid("has space"), "A name must not contain spaces.");
     Assert(!VirtualMachineConfigurationPolicy.IsNameValid("../escape"), "A name must not traverse directories.");
-    Assert(!VirtualMachineConfigurationPolicy.IsNameValid(""), "An empty name must be rejected.");
+    Assert(!VirtualMachineConfigurationPolicy.IsNameValid(string.Empty), "An empty name must be rejected.");
     AssertThrows<ArgumentException>(() => VirtualMachineConfigurationPolicy.ValidateUpdate(null, null, 262144, 64), "An update without CPU and memory must be rejected.");
     AssertThrows<ArgumentException>(() => VirtualMachineConfigurationPolicy.ValidateUpdate(0, null, 262144, 64), "A zero vCPU count must be rejected.");
     AssertThrows<ArgumentException>(() => VirtualMachineConfigurationPolicy.ValidateUpdate(257, null, 262144, 64), "A vCPU count above the hard maximum must be rejected.");
@@ -211,30 +251,37 @@ static async Task RunVirtualMachineConfigurationTestsAsync()
         [new VirshDomainDisk("disk", "vda", managedDiskPath, "qcow2"), new VirshDomainDisk("cdrom", "sda", Path.Combine(virtualMachineDirectory, "cloud-init.iso"), "raw")],
         virtualMachineDirectory);
     Assert(systemDisk.TargetDevice == "vda" && systemDisk.Device == "disk", "The managed system disk must be the vda disk device.");
-    AssertThrows<InvalidOperationException>(() => VirtualMachineConfigurationPolicy.FindManagedSystemDisk(
-        [new VirshDomainDisk("disk", "vda", Path.Combine(root, "other-vm", "disk.qcow2"), "qcow2")], virtualMachineDirectory),
+    AssertThrows<InvalidOperationException>(
+        () => VirtualMachineConfigurationPolicy.FindManagedSystemDisk(
+            [new VirshDomainDisk("disk", "vda", Path.Combine(root, "other-vm", "disk.qcow2"), "qcow2")], virtualMachineDirectory),
         "A system disk outside the virtual machine directory must be rejected.");
-    AssertThrows<InvalidOperationException>(() => VirtualMachineConfigurationPolicy.FindManagedSystemDisk(
-        [new VirshDomainDisk("disk", "vda", Path.Combine(root, "web-01", "..", "other-vm", "disk.qcow2"), "qcow2")], virtualMachineDirectory),
+    AssertThrows<InvalidOperationException>(
+        () => VirtualMachineConfigurationPolicy.FindManagedSystemDisk(
+            [new VirshDomainDisk("disk", "vda", Path.Combine(root, "web-01", "..", "other-vm", "disk.qcow2"), "qcow2")], virtualMachineDirectory),
         "A system disk escaping the virtual machine directory must be rejected.");
-    AssertThrows<InvalidOperationException>(() => VirtualMachineConfigurationPolicy.FindManagedSystemDisk(
-        [new VirshDomainDisk("disk", "vda", managedDiskPath, "raw")], virtualMachineDirectory),
+    AssertThrows<InvalidOperationException>(
+        () => VirtualMachineConfigurationPolicy.FindManagedSystemDisk(
+            [new VirshDomainDisk("disk", "vda", managedDiskPath, "raw")], virtualMachineDirectory),
         "A non-qcow2 system disk must be rejected.");
-    AssertThrows<InvalidOperationException>(() => VirtualMachineConfigurationPolicy.FindManagedSystemDisk(
-        [new VirshDomainDisk("cdrom", "sda", Path.Combine(virtualMachineDirectory, "cloud-init.iso"), "raw")], virtualMachineDirectory),
+    AssertThrows<InvalidOperationException>(
+        () => VirtualMachineConfigurationPolicy.FindManagedSystemDisk(
+            [new VirshDomainDisk("cdrom", "sda", Path.Combine(virtualMachineDirectory, "cloud-init.iso"), "raw")], virtualMachineDirectory),
         "A virtual machine without a vda disk must be rejected.");
-    AssertThrows<InvalidOperationException>(() => VirtualMachineConfigurationPolicy.ResolveVirtualMachineDirectory(root, "../escape"),
+    AssertThrows<InvalidOperationException>(
+        () => VirtualMachineConfigurationPolicy.ResolveVirtualMachineDirectory(root, "../escape"),
         "A virtual machine directory outside the managed root must be rejected.");
     Directory.CreateDirectory(virtualMachineDirectory);
     try
     {
-        Assert(Path.GetFullPath(VirtualMachineConfigurationPolicy.ResolveVirtualMachineDirectory(root, "web-01")) == Path.GetFullPath(virtualMachineDirectory),
+        Assert(
+            Path.GetFullPath(VirtualMachineConfigurationPolicy.ResolveVirtualMachineDirectory(root, "web-01")) == Path.GetFullPath(virtualMachineDirectory),
             "A valid virtual machine directory must resolve below the managed root.");
     }
     finally
     {
         Directory.Delete(root, true);
     }
+
     Console.WriteLine("PASS config: managed system disk verification");
 
     // Per-virtual-machine lock serialization.
@@ -244,23 +291,55 @@ static async Task RunVirtualMachineConfigurationTestsAsync()
     int completed = 0;
     await Task.WhenAll(Enumerable.Range(0, 128).Select(_ => Task.Run(async () =>
     {
-        await lockManager.RunAsync("shared-vm", async _ =>
-        {
-            // The locked section runs exclusively, so plain arithmetic here is race-free.
-            concurrent++;
-            if (concurrent > maxConcurrent)
+        await lockManager.RunAsync(
+            "shared-vm",
+            async _ =>
             {
-                maxConcurrent = concurrent;
-            }
-            await Task.Delay(1);
-            completed++;
-            concurrent--;
-        }, CancellationToken.None);
+                // The locked section runs exclusively, so plain arithmetic here is race-free.
+                concurrent++;
+                if (concurrent > maxConcurrent)
+                {
+                    maxConcurrent = concurrent;
+                }
+
+                await Task.Delay(1);
+                completed++;
+                concurrent--;
+            },
+            CancellationToken.None);
     })));
     Assert(completed == 128, "Every locked section must run to completion.");
     Assert(maxConcurrent == 1, "Operations for the same virtual machine name must be serialized.");
     AssertThrows<InvalidOperationException>(() => throw new InvalidOperationException("expected"), "Sanity: the throw helper must observe the expected exception.");
     Console.WriteLine("PASS config: per-virtual-machine locks serialize operations");
+}
+
+static async Task RunVncDisplayTestsAsync()
+{
+    foreach ((string output, int expected) in new[] { (":0", 5900), (":3", 5903), ("127.0.0.1:3", 5903), (":59635", 65535) })
+    {
+        VirshClient client = new(Options.Create(new ClusterApp::Cluster.Models.Options.LibvirtOptions()), (_, arguments, _) =>
+        {
+            Assert(arguments.TakeLast(2).SequenceEqual(["vncdisplay", "fixture-vm"]), "VNC lookup must query the requested guest.");
+            return Task.FromResult(output);
+        });
+        Assert(await client.GetVncPortAsync("fixture-vm", default) == expected, "Bare and IPv4 loopback VNC display numbers must resolve to valid TCP ports.");
+    }
+
+    foreach (string output in new[] { "0.0.0.0:3", "192.0.2.1:3", "/run/vnc.sock", ":-1", ":59636", ":999999999999", ":3x", "127.0.0.1:3:4", ": 3" })
+    {
+        VirshClient client = new(Options.Create(new ClusterApp::Cluster.Models.Options.LibvirtOptions()), (_, _, _) => Task.FromResult(output));
+        try
+        {
+            await client.GetVncPortAsync("fixture-vm", default);
+            throw new Exception("Unsupported VNC listeners and invalid display numbers must be rejected.");
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    Console.WriteLine("PASS VNC display: bare and IPv4 loopback parsing, port bounds and unsupported listener rejection");
 }
 
 static async Task RunNodeMetricsTestsAsync()
@@ -357,8 +436,8 @@ static async Task RunNodeMetricsTestsAsync()
     DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
     TimeSpan interval = TimeSpan.FromSeconds(15);
     Assert(MetricsOnlineEvaluator.IsOnline(nowUtc, nowUtc, interval, 3), "A fresh lastSeen must be online.");
-    Assert(MetricsOnlineEvaluator.IsOnline(nowUtc - interval * 3, nowUtc, interval, 3), "Exactly N missed cycles must still be online.");
-    Assert(!MetricsOnlineEvaluator.IsOnline(nowUtc - interval * 3 - TimeSpan.FromTicks(1), nowUtc, interval, 3), "Beyond N missed cycles must be offline.");
+    Assert(MetricsOnlineEvaluator.IsOnline(nowUtc - (interval * 3), nowUtc, interval, 3), "Exactly N missed cycles must still be online.");
+    Assert(!MetricsOnlineEvaluator.IsOnline(nowUtc - (interval * 3) - TimeSpan.FromTicks(1), nowUtc, interval, 3), "Beyond N missed cycles must be offline.");
     Assert(!MetricsOnlineEvaluator.IsOnline(null, nowUtc, interval, 3), "A node without any successful fetch must be offline.");
     Assert(!MetricsOnlineEvaluator.IsOnline(nowUtc, nowUtc, TimeSpan.Zero, 3), "An invalid interval must fail closed.");
     Assert(!MetricsOnlineEvaluator.IsOnline(nowUtc, nowUtc, interval, 0), "An invalid threshold must fail closed.");
@@ -377,12 +456,14 @@ static async Task RunNodeMetricsTestsAsync()
             {
                 throw new InvalidOperationException("A recorded node must be readable.");
             }
+
             Assert((entry.Snapshot is null) == (entry.LastSeenUtc is null), "Snapshot and lastSeen must be set or unset together.");
             Assert(entry.Snapshot is null || entry.LastError is null, "A snapshot entry must not carry a stale error after success.");
             if (store.TryGet("node-x") is not { } failed)
             {
                 throw new InvalidOperationException("A failed node must be readable.");
             }
+
             Assert(failed.LastSeenUtc is null && failed.Snapshot is null && failed.LastError is not null, "A node without any success must stay offline with an error.");
         }
     })));

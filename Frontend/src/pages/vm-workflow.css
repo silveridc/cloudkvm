@@ -1,0 +1,46 @@
+.vm-list .section-heading,
+.vm-list .heading-actions,
+.vm-details .section-heading,
+.vm-details .heading-actions,
+.vm-details .panel-heading { flex-wrap: wrap; }
+.vm-list .heading-actions, .vm-details .heading-actions { max-width: 100%; }
+.vm-mac-field { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.vm-mac-field .semi-input-wrapper { flex: 1 1 164px; min-width: 0; }
+.vm-mac-field .semi-button { padding-inline: 6px; }
+
+.vm-details { overflow-wrap: anywhere; }
+.vm-details h2[tabindex] { scroll-margin-top: calc(var(--header-height) + 36px); }
+.vm-details .section-heading > div:first-child { min-width: 0; flex: 1 1 340px; }
+.vm-title, .vm-jump, .vm-period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vm-title h1 span { font-size: 16px; font-weight: 500; }
+.vm-jump { margin-top: -10px; gap: 4px; }
+.vm-columns { display: grid; gap: 20px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+.vm-columns .panel-body > p, .vm-network p, .vm-operations > p, .vm-plot .muted { font-size: 12px; line-height: 1.7; }
+.vm-columns .detail-section h4 { margin: 14px 0 4px; }
+.vm-columns .detail-section .table-actions { gap: 8px; }
+.vm-operations { min-width: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+
+.vm-network, .vm-plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vm-network { gap: 24px 40px; }
+.vm-network .detail-heading { margin-bottom: 20px; }
+.vm-interface + .vm-interface { border-top: 1px solid var(--app-border); margin-top: 16px; padding-top: 16px; }
+.vm-interface dd { white-space: pre-line; }
+.vm-period { gap: 4px; }
+.vm-plots { gap: 1px; background: var(--app-border); }
+.vm-plot { min-width: 0; background: var(--panel-bg); padding: 20px 24px; }
+.vm-plot:last-child { grid-column: 1 / -1; }
+.vm-plot > .detail-heading { margin-bottom: 12px; }
+.vm-plot > p { text-align: center; padding: 38px 0; }
+.vm-plot .metric-chart { height: 250px; }
+.vm-plot .chart-toolbar { row-gap: 4px; }
+
+@media (max-width: 1150px) {
+    .vm-columns, .vm-plots, .vm-network { grid-template-columns: minmax(0, 1fr); }
+    .vm-network > div + div { border-top: 1px solid var(--app-border); padding-top: 20px; }
+}
+@media (max-width: 760px) {
+    .vm-details .heading-actions { gap: 4px; }
+    .vm-plot { padding: 18px; }
+    .vm-plot .chart-toolbar > span:first-child { width: 100%; }
+    .vm-plot .chart-range { margin: 0 auto 0 0; }
+}

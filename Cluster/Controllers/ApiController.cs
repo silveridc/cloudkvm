@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 
 namespace Cluster.Controllers;
-//[ApiController]
-/// <summary>根路径健康检查端点。</summary>
+
+// [ApiController]
 class ApiController : ControllerBase
 {
     [HttpGet("/")]

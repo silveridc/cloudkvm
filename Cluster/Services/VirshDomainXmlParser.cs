@@ -3,7 +3,6 @@ using System.Xml.Linq;
 
 namespace Cluster.Services;
 
-/// <summary>virsh dumpxml 输出的纯解析函数，不依赖 virsh 进程，便于跨平台回归测试。</summary>
 public static class VirshDomainXmlParser
 {
     public static VirshDomainDefinition Parse(string xml)
@@ -38,14 +37,19 @@ public static class VirshDomainXmlParser
             disks.Add(new VirshDomainDisk(
                 disk.Attribute("device")?.Value ?? "disk",
                 disk.Element("target")?.Attribute("dev")?.Value ?? string.Empty,
-                disk.Element("source")?.Attribute("file")?.Value,
-                disk.Element("driver")?.Attribute("type")?.Value));
+                disk.Element("source")?.Attribute("file")?.Value ?? disk.Element("source")?.Attribute("dev")?.Value,
+                disk.Element("driver")?.Attribute("type")?.Value,
+                disk.Attribute("type")?.Value ?? "file",
+                disk.Element("readonly") is not null));
         }
 
-        return new VirshDomainDefinition(uuid, maximumMemoryKiB, currentMemoryKiB, virtualCpuCount, disks);
+        XElement? nvram = root.Element("os")?.Element("nvram");
+        string? nvramPath = nvram?.Element("source")?.Attribute("file")?.Value ?? (nvram?.HasElements == false ? nvram.Value : null);
+
+        return new VirshDomainDefinition(uuid, maximumMemoryKiB, currentMemoryKiB, virtualCpuCount, disks, string.IsNullOrWhiteSpace(nvramPath) ? null : nvramPath);
     }
 
-    /// <summary>libvirt 省略 unit 属性时默认单位为 KiB。</summary>
+    // libvirt defaults to KiB when unit is omitted.
     private static ulong ParseMemory(XElement? element)
     {
         if (element is null || !ulong.TryParse(element.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong value))
@@ -60,7 +64,7 @@ public static class VirshDomainXmlParser
             "gib" or "g" => checked(value * 1024 * 1024),
             "tib" or "t" => checked(value * 1024 * 1024 * 1024),
             "b" or "bytes" => checked((value + 1023) / 1024),
-            _ => throw new InvalidOperationException("The domain XML memory unit is not supported.")
+            _ => throw new InvalidOperationException("The domain XML memory unit is not supported."),
         };
     }
 }

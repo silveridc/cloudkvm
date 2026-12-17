@@ -1,14 +1,23 @@
 namespace Cluster.Services;
 
-/// <summary>虚拟机运行状态，对应 virsh dominfo 的 State 字段。</summary>
 public enum VirshVirtualMachineState
 {
+    // Unrecognized virsh state strings map here.
     Unspecified,
+
     Running,
+
+    // Waiting for I/O or resources without consuming CPU.
     Blocked,
+
     Paused,
+
+    // Shutdown in progress; Shutoff means the domain is no longer running.
     Shutdown,
+
     Shutoff,
+
     Crashed,
-    PowerManagementSuspended
+
+    PowerManagementSuspended,
 }

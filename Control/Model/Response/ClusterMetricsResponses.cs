@@ -1,6 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace Control.Model.Response;
 
-/// <summary>宿主机指标；数值字段在集群代理测不到时为 null，不伪造。</summary>
+// Unavailable measurements stay null rather than being reported as zero.
 public sealed record ClusterHostMetricsResponse(
     double? CpuUsageRatio,
     uint? LogicalCpuCount,
@@ -11,20 +13,58 @@ public sealed record ClusterHostMetricsResponse(
     ulong? DiskAvailableBytes,
     ulong? UptimeSeconds);
 
-/// <summary>单台虚拟机指标；数值字段测不到时为 null，不伪造。</summary>
+// Unavailable measurements stay null rather than being reported as zero.
 public sealed record ClusterVirtualMachineMetricsResponse(
-    double? CpuUsageRatio,
-    ulong? MemoryUsedBytes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? CpuUsageRatio,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] ulong? MemoryUsedBytes,
     uint? AllocatedVirtualCpuCount,
-    ulong? AllocatedMemoryBytes);
+    ulong? AllocatedMemoryBytes)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public double? RxBytesPerSecond { get; init; }
 
-/// <summary>单节点虚拟机资源分配汇总。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public double? TxBytesPerSecond { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public double? ReadBytesPerSecond { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public double? WriteBytesPerSecond { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public double? ReadIops { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public double? WriteIops { get; init; }
+}
+
+public sealed record MetricsHistoryPoint(
+    DateTimeOffset At,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? CpuUsageRatio,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] ulong? MemoryUsedBytes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? RxBytesPerSecond,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? TxBytesPerSecond,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? ReadBytesPerSecond,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? WriteBytesPerSecond,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? ReadIops,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? WriteIops);
+
+public sealed record MetricsHistoryResponse(IReadOnlyList<MetricsHistoryPoint> Points);
+
 public sealed record ClusterVirtualMachineSummaryResponse(
     int Count,
     ulong? AllocatedVirtualCpuCount,
-    ulong? AllocatedMemoryMiB);
+    ulong? AllocatedMemoryMiB)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public int? ManagedCount { get; init; }
 
-/// <summary>单节点汇总：在线状态、最近成功采样时间与宿主机/虚拟机指标。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public int? ActiveCount { get; init; } = Count;
+}
+
+// LastSeen is the most recent successful sample time.
 public sealed record ClusterNodeSummaryResponse(
     string Node,
     bool Online,

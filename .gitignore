@@ -287,3 +287,13 @@ __pycache__/
 *.btm.cs
 *.odx.cs
 *.xsd.cs
+
+# Management frontend build and local configuration
+/Frontend/dist/
+/Frontend/.env
+/Frontend/.env.local
+/Frontend/.env.*.local
+/Frontend/test-results/
+/Frontend/playwright-report/
+/Frontend/.vite/
+/Control/wwwroot/ui/
