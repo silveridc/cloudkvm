@@ -1,3 +1,4 @@
+*.js linguist-vendored
 .gitattributes text eol=lf
 .editorconfig text eol=lf
 *.cs text eol=lf
