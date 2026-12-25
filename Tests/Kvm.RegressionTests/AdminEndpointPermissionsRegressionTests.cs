@@ -227,6 +227,20 @@ public static class AdminEndpointPermissionsRegressionTests
             new(nameof(VmOperationsController.GetPolicy), "vm.read", "GET", "{node}/vms/{name}/policy"),
             new(nameof(VmOperationsController.UpdatePolicy), "vm.configure", "PUT", "{node}/vms/{name}/policy"),
             new(nameof(VmOperationsController.BatchPower), "vm.power", "POST", "{node}/vms/power/batch"));
+        AddController<VmProtectionController>(
+            expected,
+            _adminRoute + "/clusters",
+            new(nameof(VmProtectionController.ListSnapshots), "vm.read", "GET", "{node}/vms/{name}/snapshots"),
+            new(nameof(VmProtectionController.CreateSnapshot), "vm.snapshot", "POST", "{node}/vms/{name}/snapshots"),
+            new(nameof(VmProtectionController.RevertSnapshot), "vm.snapshot", "POST", "{node}/vms/{name}/snapshots/{snapshotName}/revert"),
+            new(nameof(VmProtectionController.DeleteSnapshot), "vm.snapshot", "DELETE", "{node}/vms/{name}/snapshots/{snapshotName}"),
+            new(nameof(VmProtectionController.ListBackups), "vm.read", "GET", "{node}/vms/{name}/backups"),
+            new(nameof(VmProtectionController.CreateBackup), "vm.backup", "POST", "{node}/vms/{name}/backups"),
+            new(nameof(VmProtectionController.RestoreBackup), "vm.backup", "POST", "{node}/vms/{name}/backups/{backupId}/restore"),
+            new(nameof(VmProtectionController.DeleteBackup), "vm.backup", "DELETE", "{node}/vms/{name}/backups/{backupId}"),
+            new(nameof(VmProtectionController.GetBackupPolicy), "vm.read", "GET", "{node}/vms/{name}/backuppolicy"),
+            new(nameof(VmProtectionController.UpsertBackupPolicy), "vm.backup", "PUT", "{node}/vms/{name}/backuppolicy"),
+            new(nameof(VmProtectionController.DeleteBackupPolicy), "vm.backup", "DELETE", "{node}/vms/{name}/backuppolicy"));
         AddController<VmResourceLimitsController>(
             expected,
             _adminRoute + "/clusters",
@@ -261,6 +275,8 @@ public static class AdminEndpointPermissionsRegressionTests
             string path = "/" + baseline.Route.Replace("{version:apiVersion}", "1", StringComparison.Ordinal)
                 .Replace("{node}", "node-a", StringComparison.Ordinal)
                 .Replace("{name}", "fixture-vm", StringComparison.Ordinal)
+                .Replace("{snapshotName}", "fixture-snap", StringComparison.Ordinal)
+                .Replace("{backupId}", "fixture-backup", StringComparison.Ordinal)
                 .Replace("{id}", "fixture-id", StringComparison.Ordinal);
             HttpMethod method = new(baseline.Verb);
             await ExpectProbeAsync(client, method, path, null, baseline.Anonymous, probe, action);
@@ -295,8 +311,8 @@ public static class AdminEndpointPermissionsRegressionTests
 
     private static void VerifyControllerBaseline(Endpoint[] endpoints, Dictionary<(Type Controller, string Method), ActionBaseline> expected)
     {
-        Assert(expected.Count == 112 && expected.Keys.Select(key => key.Controller).Distinct().Count() == 16, "The frozen baseline must cover all 112 actions on 16 controllers.");
-        Assert(expected.Values.Count(action => action.Permission is not null) == 107, "The baseline must retain all 107 ordinary permission declarations.");
+        Assert(expected.Count == 123 && expected.Keys.Select(key => key.Controller).Distinct().Count() == 17, "The frozen baseline must cover all 123 actions on 17 controllers.");
+        Assert(expected.Values.Count(action => action.Permission is not null) == 118, "The baseline must retain all 118 ordinary permission declarations.");
         Assert(endpoints.Length == expected.Count, "Production MVC endpoints must exactly match the pre-migration selector count.");
         HashSet<(Type Controller, string Method)> seen = [];
         foreach (Endpoint endpoint in endpoints)

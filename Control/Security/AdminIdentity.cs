@@ -124,6 +124,8 @@ public static partial class AdminPermissions
         new("vm.credentials", "Reset VM credentials", "Reset guest password or SSH keys via guest agent.", "node"),
         new("vm.rescue", "Manage VM rescue mode", "Enter or exit rescue ISO mode for managed virtual machines.", "node"),
         new("vm.reinstall", "Reinstall virtual machines", "Rebuild system disk and cloud-init seed while preserving identity and network.", "node"),
+        new("vm.snapshot", "Manage VM snapshots", "Create, revert, and delete snapshots for natively managed virtual machines.", "node"),
+        new("vm.backup", "Manage VM backups", "Create, restore, delete backups, and manage backup policies.", "node"),
         new("vm.write", "Legacy virtual machine writes", "Fixed alias for create, power, delete, configure and resize only.", "node"),
         new("network.bridge.create", "Create bridges", "Create managed bridges.", "node"),
         new("network.bridge.delete", "Delete bridges", "Delete managed bridges.", "node"),

@@ -52,6 +52,7 @@ public static class Program
         services.AddSingleton<ImageArtifactStore>();
         services.AddSingleton<IpamStore>();
         services.AddSingleton<VmRecycleBinStore>();
+        services.AddSingleton<VmBackupStore>();
         services.AddSingleton<VmCreationCoordinator>();
         services.AddSingleton<NodeConnectionCheck>();
         services.AddSingleton<NodeRegistry>();
@@ -133,6 +134,7 @@ public static class Program
             .AddScoped<ResourceDirectoryService>()
             .AddScoped<VirtualMachineMetadataService>()
             .AddScoped<VmLifecycleService>()
+            .AddScoped<VmProtectionService>()
             .AddScoped<VmNetworkService>();
 
         services
@@ -140,6 +142,7 @@ public static class Program
             .AddHostedService<ControlInstanceHeartbeatService>()
             .AddHostedService<MetricsPollingService>()
             .AddHostedService<RecycleBinCleanupService>()
+            .AddHostedService<VmBackupSchedulerService>()
             .AddHostedService<OperationWorker>();
 
         services.AddAuthentication(options =>

@@ -36,6 +36,8 @@ public static partial class AdminPermissions
         public const string Credentials = "vm.credentials";
         public const string Rescue = "vm.rescue";
         public const string Reinstall = "vm.reinstall";
+        public const string Snapshot = "vm.snapshot";
+        public const string Backup = "vm.backup";
     }
 
     public static class Ipam

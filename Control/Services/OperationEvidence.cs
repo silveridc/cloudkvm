@@ -45,11 +45,13 @@ internal sealed class OperationEvidence(ControlDatabase? database, AdminActor? a
             JsonElement value = operation.Result is JsonElement cached ? cached : JsonSerializer.SerializeToElement(operation.Result, _json);
             return operation.Type switch
             {
-                "vm.create" or "vm.provision" or "vm.adopt" or "vm.power" or "vm.reinstall" or "vm.restore" or "vm.clone" when actor.Can("vm.read", node)
+                "vm.create" or "vm.provision" or "vm.adopt" or "vm.power" or "vm.reinstall" or "vm.restore" or "vm.clone" or "vm.backup.restore" when actor.Can("vm.read", node)
                     && value.Deserialize<VirtualMachineResponse>(_json) is { Name: not null, Uuid: not null } vm => vm with { Metrics = null, Metadata = null, PrimaryIp = null },
                 "vm.template" when actor.Can("vm.read", node) => value.Deserialize<VmTemplateResponse>(_json),
-                "vm.delete" when actor.Can("vm.read", node) && value.ValueKind == JsonValueKind.Object
+                "vm.delete" or "vm.snapshot.delete" or "vm.backup.delete" when actor.Can("vm.read", node) && value.ValueKind == JsonValueKind.Object
                     && value.TryGetProperty("deleted", out JsonElement deleted) && deleted.ValueKind == JsonValueKind.True => new DeletedResponse(),
+                "vm.snapshot.create" or "vm.snapshot.revert" when actor.Can("vm.read", node) => value.Deserialize<VmSnapshotResponse>(_json),
+                "vm.backup.create" when actor.Can("vm.read", node) => value.Deserialize<VmBackupResponse>(_json),
                 "vm.rescue" when actor.Can("vm.read", node) => value.Deserialize<VmRescueStateResponse>(_json),
                 "vm.recycle" when actor.Can("vm.read", node) => value.Deserialize<VmRecycleBinItemResponse>(_json),
                 "vm.purge" when actor.Can("vm.read", node) => value.Deserialize<VmRecycleBinPurgeResponse>(_json),

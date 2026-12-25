@@ -266,7 +266,7 @@ public static class AuthenticationRegressionTests
             .GetTypes()
             .Where(type => type.IsClass && !type.IsAbstract && type.IsSubclassOf(typeof(AdminControllerBase)))
             .ToArray();
-        Assert(adminControllers.Length == 16, "Expected all 16 Admin controllers to inherit AdminControllerBase.");
+        Assert(adminControllers.Length == 17, "Expected all 17 Admin controllers to inherit AdminControllerBase.");
         foreach (Type controller in adminControllers)
         {
             Assert(controller.GetCustomAttribute<AreaAttribute>(true) is null, $"{controller.Name} must not declare [Area].");

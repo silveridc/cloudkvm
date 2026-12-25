@@ -56,6 +56,14 @@ service ClusterAgent {
   rpc GetVirtualMachineHardwareOptions(VmHardwareOptionsRequest) returns (VmHardwareOptionsReply);
   rpc UpdateVirtualMachineHardwareOptions(UpdateVmHardwareOptionsRequest) returns (VmHardwareOptionsReply);
   rpc UpdateVirtualMachineCloudInit(UpdateVmCloudInitRequest) returns (VmCloudInitReply);
+  rpc ListVirtualMachineSnapshots(ListVmSnapshotsRequest) returns (ListVmSnapshotsReply);
+  rpc CreateVirtualMachineSnapshot(CreateVmSnapshotRequest) returns (VmSnapshotReply);
+  rpc RevertVirtualMachineSnapshot(VmSnapshotActionRequest) returns (VmSnapshotReply);
+  rpc DeleteVirtualMachineSnapshot(VmSnapshotActionRequest) returns (google.protobuf.Empty);
+  rpc ListVirtualMachineBackups(ListVmBackupsRequest) returns (ListVmBackupsReply);
+  rpc CreateVirtualMachineBackup(CreateVmBackupRequest) returns (VmBackupReply);
+  rpc RestoreVirtualMachineBackup(RestoreVmBackupRequest) returns (VirtualMachineReply);
+  rpc DeleteVirtualMachineBackup(DeleteVmBackupRequest) returns (google.protobuf.Empty);
 }
 
 message NodeMetricsRequest {}
@@ -844,4 +852,103 @@ message VmCloudInitReply {
   string user_name = 4;
   string ipv4_address = 5;
   string network_sha256 = 6;
+}
+
+message ListVmSnapshotsRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message VmSnapshotEntry {
+  string name = 1;
+  string description = 2;
+  string state = 3;
+  int64 created_at_unix_seconds = 4;
+  bool is_current = 5;
+  string parent_name = 6;
+}
+
+message ListVmSnapshotsReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  repeated VmSnapshotEntry snapshots = 4;
+}
+
+message CreateVmSnapshotRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string snapshot_name = 4;
+  string description = 5;
+}
+
+message VmSnapshotActionRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string snapshot_name = 4;
+}
+
+message VmSnapshotReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  VmSnapshotEntry snapshot = 4;
+}
+
+message ListVmBackupsRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message VmBackupEntry {
+  string backup_id = 1;
+  string vm_name = 2;
+  string vm_uuid = 3;
+  string description = 4;
+  int64 size_bytes = 5;
+  string disk_sha256 = 6;
+  int64 created_at_unix_seconds = 7;
+  string ownership_kind = 8;
+}
+
+message ListVmBackupsReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  repeated VmBackupEntry backups = 4;
+}
+
+message CreateVmBackupRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string backup_id = 4;
+  string description = 5;
+}
+
+message VmBackupReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  VmBackupEntry backup = 4;
+}
+
+message RestoreVmBackupRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string backup_id = 4;
+  bool force = 5;
+  bool start = 6;
+}
+
+message DeleteVmBackupRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string backup_id = 4;
 }

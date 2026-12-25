@@ -154,6 +154,25 @@ public sealed class AdminEndpointPermissionCatalog
             .Require(AdminPermissions.VirtualMachines.Configure, nameof(VmOperationsController.UpdatePolicy))
             .Require(AdminPermissions.VirtualMachines.Power, nameof(VmOperationsController.BatchPower));
 
+        catalog.For<VmProtectionController>()
+            .Require(
+                AdminPermissions.VirtualMachines.Read,
+                nameof(VmProtectionController.ListSnapshots),
+                nameof(VmProtectionController.ListBackups),
+                nameof(VmProtectionController.GetBackupPolicy))
+            .Require(
+                AdminPermissions.VirtualMachines.Snapshot,
+                nameof(VmProtectionController.CreateSnapshot),
+                nameof(VmProtectionController.RevertSnapshot),
+                nameof(VmProtectionController.DeleteSnapshot))
+            .Require(
+                AdminPermissions.VirtualMachines.Backup,
+                nameof(VmProtectionController.CreateBackup),
+                nameof(VmProtectionController.RestoreBackup),
+                nameof(VmProtectionController.DeleteBackup),
+                nameof(VmProtectionController.UpsertBackupPolicy),
+                nameof(VmProtectionController.DeleteBackupPolicy));
+
         catalog.For<VmResourceLimitsController>()
             .Require(AdminPermissions.VirtualMachines.Read, nameof(VmResourceLimitsController.Get))
             .Require(AdminPermissions.VirtualMachines.Configure, nameof(VmResourceLimitsController.Update));

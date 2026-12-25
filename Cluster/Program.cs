@@ -38,6 +38,9 @@ public static class Program
             .AddOptions<ProvisioningOptions>()
             .BindConfiguration(ProvisioningOptions.SectionName);
         services
+            .AddOptions<BackupOptions>()
+            .BindConfiguration(BackupOptions.SectionName);
+        services
             .AddOptions<VncOptions>()
             .BindConfiguration(VncOptions.SectionName);
         services
@@ -80,6 +83,8 @@ public static class Program
             .AddSingleton<RescueModeService>()
             .AddSingleton<VirtualMachineLifecycleService>()
             .AddSingleton<VirtualMachineTemplateService>()
+            .AddSingleton<VmSnapshotService>()
+            .AddSingleton<VmBackupService>()
             .AddSingleton<IHostNetworkClient, HostNetworkClient>()
             .AddSingleton<IVirtualMachineLockManager, VirtualMachineLockManager>()
             .AddSingleton<VirtualMachineProvisioner>()

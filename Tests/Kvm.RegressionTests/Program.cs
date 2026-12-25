@@ -28,6 +28,7 @@ await AdminEndpointPermissionsRegressionTests.RunAsync();
 await AdminResponseRegressionTests.RunAsync();
 await VmLifecyclePhase1ARegressionTests.RunAsync();
 await VmLifecyclePhase1BRegressionTests.RunAsync();
+await VmProtectionPhase2RegressionTests.RunAsync();
 await RunNodeMetricsTestsAsync();
 await PersistenceRegressionTests.RunPersistenceRegressionTestsAsync();
 await Kvm.RegressionTests.MetricsHistoryRegressionTests.RunMetricsHistoryRegressionTestsAsync();

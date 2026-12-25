@@ -127,7 +127,7 @@ VM limits 以 UUID、revision 和明确 MAC/磁盘 target 定位，null 保留�
 
 管理账号使用 PBKDF2 密码哈希和仅存哈希的 12 小时随机会话；每次请求重读账号启用状态、角色及范围。Control 使用 ASP.NET Core Authentication 和权限策略，仅接受 Bearer 会话；节点 RPC 使用独立的 Bearer 令牌。Control 中间件统一位于 `Control/Middlewares`（`ApiResponseMiddleware`、`AdminRequestGuardMiddleware`），负责响应包装、默认拒绝和维护模式检查；两端 RPC interceptor 处理节点认证与 RPC 异常。异常在 HTTP/RPC 边界转换为脱敏响应，不直接暴露宿主命令错误。
 
-所有管理控制器的普通权限均集中在 `AdminEndpointPermissionCatalog.CreateDefault()`（16 个控制器 / 112 个 action，含 107 个普通权限声明），使用 `For<TController>().Require(permission, nameof(Action))` 精确声明。MVC convention 为每个 selector 添加原 `AdminPermissionAttribute` metadata，由标准授权中间件执行；不按 HTTP verb 猜权限，不自动给未登记 action 放行。`AdminSuperAdmin`、`AdminSelfService`、`AllowAnonymous`、`ManagementMetadataOnly` 与业务对象 scope 校验仍独立保留。
+所有管理控制器的普通权限均集中在 `AdminEndpointPermissionCatalog.CreateDefault()`（17 个控制器 / 123 个 action，含 118 个普通权限声明），使用 `For<TController>().Require(permission, nameof(Action))` 精确声明。MVC convention 为每个 selector 添加原 `AdminPermissionAttribute` metadata，由标准授权中间件执行；不按 HTTP verb 猜权限，不自动给未登记 action 放行。`AdminSuperAdmin`、`AdminSelfService`、`AllowAnonymous`、`ManagementMetadataOnly` 与业务对象 scope 校验仍独立保留。
 
 队列记录操作者、目标与关联 ID，并在执行前重新校验账号和节点策略；直接配置/扩容/控制台变更由 `ManagementAuditFilter` 审计。数据库、Redis 与宿主 RPC 没有跨系统原子事务；开始审计失败阻止宿主变更，终态审计失败记录错误且保留实际宿主结果，后续任务查询可重试写入。Cluster 在自身数据库保存清单快照和执行日志，启动时把中断记录标记为 `Unknown`，不重放操作。
 

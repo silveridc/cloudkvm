@@ -221,3 +221,48 @@ export interface CloneVmRequest {
     start: boolean;
     cloudInit: { userName: string; sshAuthorizedKeys: string[]; ipv4Address: string; ipv4Gateway: string | null; dnsServers: string[]; searchDomain: string };
 }
+export interface VmSnapshot {
+    name: string;
+    description: string;
+    state: string;
+    createdAt: string;
+    isCurrent: boolean;
+    parentName: string;
+}
+export interface VmBackup {
+    backupId: string;
+    vmName: string;
+    vmUuid: string;
+    description: string;
+    state: string;
+    sizeBytes: number;
+    diskSha256: string;
+    createdAt: string;
+    expiresAt?: string | null;
+    ownershipKind: string;
+    policyId?: string | null;
+    actorName: string;
+}
+export interface VmBackupPolicy {
+    id: string;
+    nodeId: string;
+    nodeName: string;
+    vmUuid: string;
+    vmName: string;
+    enabled: boolean;
+    intervalHours: number;
+    retentionCount: number;
+    retentionDays: number;
+    nextRunAt: string;
+    lastRunAt?: string | null;
+    lastStatus?: string | null;
+    revision: number;
+    updatedAt: string;
+}
+export interface UpsertVmBackupPolicyRequest {
+    expectedUuid: string;
+    enabled: boolean;
+    intervalHours: number;
+    retentionCount: number;
+    retentionDays: number;
+}

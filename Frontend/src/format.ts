@@ -38,6 +38,8 @@ export const vmStateLabels: Record<VmState, string> = {
 export const operationLabels: Record<string, string> = {
     'vm.provision': '持久创建虚拟机', 'images.upload': '镜像登记',
     'vm.create': '创建虚拟机', 'vm.delete': '删除虚拟机', 'vm.power': '电源操作', 'vm.adopt': '接管现有虚拟机',
+    'vm.snapshot.create': '创建快照', 'vm.snapshot.revert': '回滚快照', 'vm.snapshot.delete': '删除快照',
+    'vm.backup.create': '创建备份', 'vm.backup.restore': '恢复备份', 'vm.backup.delete': '删除备份',
     'network.bridge.create': '创建网桥', 'network.bridge.delete': '删除网桥',
     'network.nat.create': '创建 NAT 规则', 'network.nat.delete': '删除 NAT 规则',
 };

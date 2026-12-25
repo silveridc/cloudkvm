@@ -1417,6 +1417,233 @@ namespace Control.Data.Migrations
                     b.ToTable("kvm_resource_settings");
                 });
 
+            modelBuilder.Entity("Control.Data.Entity.VmBackupPolicyRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enabled");
+
+                    b.Property<int>("IntervalHours")
+                        .HasColumnType("int")
+                        .HasColumnName("interval_hours");
+
+                    b.Property<DateTime?>("LastRunAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("last_run_at");
+
+                    b.Property<string>("LastStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("last_status")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("LastStatus"), "ascii");
+
+                    b.Property<DateTime>("NextRunAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("next_run_at");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("node_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeId"), "ascii");
+
+                    b.Property<string>("NodeName")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("node_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeName"), "ascii");
+
+                    b.Property<int>("RetentionCount")
+                        .HasColumnType("int")
+                        .HasColumnName("retention_count");
+
+                    b.Property<int>("RetentionDays")
+                        .HasColumnType("int")
+                        .HasColumnName("retention_days");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VmName")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("vm_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmName"), "ascii");
+
+                    b.Property<string>("VmUuid")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("char")
+                        .HasColumnName("vm_uuid")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmUuid"), "ascii");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Enabled", "NextRunAt")
+                        .HasDatabaseName("ix_backup_policy_due");
+
+                    b.HasIndex("NodeId", "VmUuid")
+                        .IsUnique()
+                        .HasDatabaseName("uq_backup_policy_node_uuid");
+
+                    b.ToTable("kvm_vm_backup_policies");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.VmBackupRecordRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("actor_name");
+
+                    b.Property<string>("AgentId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("agent_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("AgentId"), "ascii");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("correlation_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("CorrelationId"), "ascii");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DiskSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("char")
+                        .HasColumnName("disk_sha256")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("DiskSha256"), "ascii");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("node_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeId"), "ascii");
+
+                    b.Property<string>("NodeName")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("node_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeName"), "ascii");
+
+                    b.Property<string>("PolicyId")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("policy_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("PolicyId"), "ascii");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("state")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("State"), "ascii");
+
+                    b.Property<string>("VmName")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("vm_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmName"), "ascii");
+
+                    b.Property<string>("VmUuid")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("char")
+                        .HasColumnName("vm_uuid")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmUuid"), "ascii");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("State", "ExpiresAt")
+                        .HasDatabaseName("ix_backup_state_expires");
+
+                    b.HasIndex("NodeId", "VmUuid", "State")
+                        .HasDatabaseName("ix_backup_node_uuid_state");
+
+                    b.ToTable("kvm_vm_backups");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
             modelBuilder.Entity("Control.Data.Entity.VmMetadataRow", b =>
                 {
                     b.Property<string>("NodeId")
@@ -1878,6 +2105,26 @@ namespace Control.Data.Migrations
                         .HasForeignKey("RegionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_node_region");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.VmBackupPolicyRow", b =>
+                {
+                    b.HasOne("Control.Data.Entity.NodeRow", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_backup_policy_node");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.VmBackupRecordRow", b =>
+                {
+                    b.HasOne("Control.Data.Entity.NodeRow", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_backup_node");
                 });
 
             modelBuilder.Entity("Control.Data.Entity.VmMetadataRow", b =>
