@@ -8,6 +8,7 @@ export interface WorkspaceNavigationItem {
 }
 
 export interface WorkspaceNavigationGroup {
+    id: string;
     label: string;
     items: WorkspaceNavigationItem[];
 }
@@ -21,24 +22,24 @@ export const pagePermissions: Record<string, string> = {
 export const workspaceLandingOrder = ['overview', 'virtual-machines', 'networks', 'operations', 'regions', 'node-groups', 'nodes', 'ipam', 'images', 'storage', 'ha-passthrough', 'administrators', 'audit', 'ops-security'];
 
 export const workspaceNavigation: WorkspaceNavigationGroup[] = [
-    { label: '工作台', items: [
+    { id: 'workspace', label: '工作台', items: [
         { id: 'overview', label: '基础设施概览', icon: <IconGridStroked /> },
         { id: 'operations', label: '操作记录', icon: <IconHistory /> },
     ] },
-    { label: '计算与网络', items: [
+    { id: 'compute', label: '计算与网络', items: [
         { id: 'virtual-machines', label: '虚拟机', icon: <IconDesktop /> },
         { id: 'nodes', label: '节点', icon: <IconServerStroked /> },
         { id: 'networks', label: '网络', icon: <IconBranch /> },
         { id: 'ha-passthrough', label: '高可用与直通', icon: <IconSafeStroked /> },
     ] },
-    { label: '资源管理', items: [
+    { id: 'resources', label: '资源管理', items: [
         { id: 'images', label: '镜像', icon: <IconDisc /> },
         { id: 'storage', label: '存储与 ISO', icon: <IconLayers /> },
         { id: 'ipam', label: 'IP 地址台账', icon: <IconLink /> },
         { id: 'regions', label: '区域', icon: <IconMapPinStroked /> },
         { id: 'node-groups', label: '节点组', icon: <IconLayers /> },
     ] },
-    { label: '系统管理', items: [
+    { id: 'system', label: '系统管理', items: [
         { id: 'administrators', label: '用户与权限', icon: <IconSafeStroked /> },
         { id: 'audit', label: '审计日志', icon: <IconArticle /> },
         { id: 'ops-security', label: '告警与令牌', icon: <IconSafeStroked /> },

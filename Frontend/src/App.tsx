@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Banner, Button, Checkbox, Input, Select, SideSheet, Toast } from './semi';
 import { IconDesktop, IconGridView, IconKey, IconMoon, IconSafeStroked, IconServerStroked, IconShield, IconSun } from '@douyinfe/semi-icons';
 import { ApiClient, canAccessNode, hasPermission, errorMessage } from './api';
+import { getActiveLocale, translate, useI18n, type MessageKey } from './i18n';
 import type { AcceptedOperation } from './types';
 import type { AdminActor } from './resource-types';
 import { getManagedNodes } from './resource-api';
@@ -24,7 +25,7 @@ const OpsSecurityPage = lazy(() => import('./pages/OpsSecurityPage'));
 
 const tokenKey = 'kvmcontrol.tab-token';
 const sidebarKey = 'kvmcontrol.sidebar-collapsed';
-const roleLabels: Record<string, string> = { administrator: '管理员', operator: '操作员', reader: '只读用户' };
+const roleKeys: Record<string, MessageKey> = { administrator: 'common.role.administrator', operator: 'common.role.operator', reader: 'common.role.reader' };
 function readSessionToken(): string {
     try { return sessionStorage.getItem(tokenKey) || ''; } catch { return ''; }
 }
@@ -52,6 +53,7 @@ export default function App() {
 }
 
 function Login({ onLogin, dark, toggleTheme }: { onLogin: (token: string) => void; dark: boolean; toggleTheme: () => void }) {
+    const { toggleLocale, t } = useI18n();
     const [rememberedUser] = useState(readRememberedUser);
     const [userName, setUserName] = useState(rememberedUser);
     const [password, setPassword] = useState('');
@@ -62,7 +64,7 @@ function Login({ onLogin, dark, toggleTheme }: { onLogin: (token: string) => voi
     const sending = useRef(false);
     const edited = useRef(false);
     const form = useRef<HTMLFormElement>(null);
-    useEffect(() => { document.title = '登录 · KvmControl'; }, []);
+    useEffect(() => { document.title = t('login.pageTitle'); }, [t]);
     useEffect(() => {
         if (!rememberedUser) return;
         const controller = new AbortController();
@@ -81,19 +83,19 @@ function Login({ onLogin, dark, toggleTheme }: { onLogin: (token: string) => voi
         const submittedUser = String(values.get('username') || '').trim();
         const submittedPassword = String(values.get('password') || '');
         edited.current = true;
-        if (!submittedUser || !submittedPassword) { setError('请输入用户名和密码。'); return; }
+        if (!submittedUser || !submittedPassword) { setError(t('login.emptyCredentials')); return; }
         sending.current = true; setBusy(true); setError('');
         try {
             const sessionToken = (await new ApiClient('').login(submittedUser, submittedPassword)).token;
             await new ApiClient(sessionToken).me();
-            if (remember) { try { sessionStorage.setItem(tokenKey, sessionToken); } catch { Toast.warning('浏览器不允许会话存储，凭据仅保留在内存。'); } }
+            if (remember) { try { sessionStorage.setItem(tokenKey, sessionToken); } catch { Toast.warning(t('login.sessionStorageDenied')); } }
             else forgetSessionToken();
             if (rememberPassword) {
-                if (!rememberUser(submittedUser)) Toast.warning('浏览器不允许保存账号偏好，下次请通过浏览器密码管理器填充。');
+                if (!rememberUser(submittedUser)) Toast.warning(t('login.rememberUserDenied'));
                 // A browser save prompt must not keep a successful login waiting.
                 void saveBrowserPassword(submittedUser, submittedPassword).then(result => {
-                    if (result === 'unavailable') Toast.info('已登录；请使用浏览器自带的保存密码提示，当前浏览器不支持主动保存。');
-                    else if (result === 'refused') Toast.warning('已登录，但浏览器未接受密码保存请求，请检查密码管理器设置。');
+                    if (result === 'unavailable') Toast.info(t('login.savePasswordUnavailable'));
+                    else if (result === 'refused') Toast.warning(t('login.savePasswordRefused'));
                 });
             } else forgetRememberedUser();
             setPassword('');
@@ -102,37 +104,38 @@ function Login({ onLogin, dark, toggleTheme }: { onLogin: (token: string) => voi
         finally { sending.current = false; setBusy(false); }
     }
     return <div className="login-page">
-        <div className="login-top"><Brand /><Button theme="borderless" icon={dark ? <IconSun /> : <IconMoon />} onClick={toggleTheme} aria-label="切换主题" /></div>
-        <main className="login-layout"><section className="login-intro"><div className="eyebrow"><span className="connection-dot" />基础设施管理平台</div><h1>管理更从容，<br /><span>一切有迹可循。</span></h1><p>连接每一台宿主机，照看每一台虚拟机。<br />在一个清晰、可信的工作台里，完成日常调度与生命周期治理。</p><div className="login-features"><span><IconServerStroked /> 多节点统一纳管</span><span><IconDesktop /> 虚拟机全周期控制</span><span><IconSafeStroked /> 细粒度权限审计</span></div><div className="login-capability-list" aria-hidden="true"><div className="login-capability-item"><span className="login-capability-icon tone-blue"><IconServerStroked size="large" /></span><div><strong>节点与网络基础设施</strong><small>跨节点实时指标、网桥配置、转发规则与地址台账统一管理</small></div></div><div className="login-capability-item"><span className="login-capability-icon tone-green"><IconDesktop size="large" /></span><div><strong>虚拟机生命周期运维</strong><small>基于受控镜像版本创建、启停调整、在线扩容与独立加密控制台</small></div></div><div className="login-capability-item"><span className="login-capability-icon tone-purple"><IconSafeStroked size="large" /></span><div><strong>细粒度 RBAC 与操作留痕</strong><small>按节点与资源范围最小授权，关键变更幂等可追溯</small></div></div></div></section>
-            <section className="login-card"><span className="login-symbol"><IconKey size="extra-large" /></span><h2>登录管理控制台</h2><p>使用分配给你的管理账号登录。</p>
+        <div className="login-top"><Brand /><div className="table-actions"><Button theme="borderless" onClick={toggleLocale} aria-label={t('common.switchLanguage')} title={t('common.langToggleTitle')}>{t('common.langToggleLabel')}</Button><Button theme="borderless" icon={dark ? <IconSun /> : <IconMoon />} onClick={toggleTheme} aria-label={t('common.switchTheme')} /></div></div>
+        <main className="login-layout"><section className="login-intro"><div className="eyebrow"><span className="connection-dot" />{t('login.eyebrow')}</div><h1>{t('login.heroLine1')}<br /><span>{t('login.heroLine2')}</span></h1><p>{t('login.heroDesc1')}<br />{t('login.heroDesc2')}</p><div className="login-features"><span><IconServerStroked /> {t('login.featureNodes')}</span><span><IconDesktop /> {t('login.featureVm')}</span><span><IconSafeStroked /> {t('login.featureRbac')}</span></div><div className="login-capability-list" aria-hidden="true"><div className="login-capability-item"><span className="login-capability-icon tone-blue"><IconServerStroked size="large" /></span><div><strong>{t('login.capInfraTitle')}</strong><small>{t('login.capInfraDesc')}</small></div></div><div className="login-capability-item"><span className="login-capability-icon tone-green"><IconDesktop size="large" /></span><div><strong>{t('login.capVmTitle')}</strong><small>{t('login.capVmDesc')}</small></div></div><div className="login-capability-item"><span className="login-capability-icon tone-purple"><IconSafeStroked size="large" /></span><div><strong>{t('login.capRbacTitle')}</strong><small>{t('login.capRbacDesc')}</small></div></div></div></section>
+            <section className="login-card"><span className="login-symbol"><IconKey size="extra-large" /></span><h2>{t('login.cardTitle')}</h2><p>{t('login.cardSubtitle')}</p>
                 <form ref={form} method="post" autoComplete="on" onSubmit={submit}><ErrorNotice message={error} />
-                    <label htmlFor="login-user-name">用户名</label><Input id="login-user-name" name="username" size="large" value={userName} onChange={value => { edited.current = true; setUserName(value); }} autoComplete="username" autoFocus maxLength={128} disabled={busy} />
-                    <label htmlFor="login-password">密码</label><Input id="login-password" name="password" mode="password" size="large" value={password} onChange={value => { edited.current = true; setPassword(value); }} autoComplete="current-password" maxLength={128} disabled={busy} />
+                    <label htmlFor="login-user-name">{t('login.username')}</label><Input id="login-user-name" name="username" size="large" value={userName} onChange={value => { edited.current = true; setUserName(value); }} autoComplete="username" autoFocus maxLength={128} disabled={busy} />
+                    <label htmlFor="login-password">{t('login.password')}</label><Input id="login-password" name="password" mode="password" size="large" value={password} onChange={value => { edited.current = true; setPassword(value); }} autoComplete="current-password" maxLength={128} disabled={busy} />
                     <div className="login-options">
-                        <Checkbox checked={rememberPassword} onChange={event => { edited.current = true; setRememberPassword(Boolean(event.target.checked)); if (!event.target.checked) forgetRememberedUser(); }} disabled={busy} aria-describedby="remember-password-hint">记住密码</Checkbox>
-                        <Checkbox checked={remember} onChange={event => setRemember(Boolean(event.target.checked))} disabled={busy}>在当前标签页保留会话</Checkbox>
+                        <Checkbox checked={rememberPassword} onChange={event => { edited.current = true; setRememberPassword(Boolean(event.target.checked)); if (!event.target.checked) forgetRememberedUser(); }} disabled={busy} aria-describedby="remember-password-hint">{t('login.rememberPassword')}</Checkbox>
+                        <Checkbox checked={remember} onChange={event => setRemember(Boolean(event.target.checked))} disabled={busy}>{t('login.rememberSession')}</Checkbox>
                     </div>
-                    <small id="remember-password-hint">记住密码由浏览器密码管理器保存和填充，请在浏览器提示中确认。公用设备请勿勾选。</small>
-                    <Button htmlType="submit" aria-label="登录" theme="solid" size="large" block loading={busy} icon={<IconShield />}>登录</Button>
-                    <small>会话默认仅保留在内存，退出时清除。取消勾选不删除浏览器已存密码；删除请到浏览器密码管理器操作。</small>
+                    <small id="remember-password-hint">{t('login.rememberPasswordHint')}</small>
+                    <Button htmlType="submit" aria-label={t('login.submit')} theme="solid" size="large" block loading={busy} icon={<IconShield />}>{t('login.submit')}</Button>
+                    <small>{t('login.sessionHint')}</small>
                 </form><div className="login-origin"><span className="connection-dot" />{location.origin}</div>
             </section>
-        </main><footer className="login-bottom">KvmControl <span>运维管理工作台</span></footer>
+        </main><footer className="login-bottom">KvmControl <span>{t('login.footerSubtitle')}</span></footer>
     </div>;
 }
 
 function Authenticated({ token, onLogout, dark, toggleTheme }: { token: string; onLogout: () => void; dark: boolean; toggleTheme: () => void }) {
+    const { t } = useI18n();
     const api = useMemo(() => new ApiClient(token, onLogout), [token, onLogout]);
     const loadIdentity = useCallback((signal: AbortSignal) => api.me(signal), [api]);
     const identity = useResource(loadIdentity, 60_000);
     const logout = async () => {
         try { await api.logout(); }
-        catch { Toast.warning('本地会话已退出；服务未确认撤销，请留意会话有效期。'); }
+        catch { Toast.warning(t('common.logoutUnconfirmed')); }
         finally { onLogout(); }
     };
     const actor = identity.data?.actor;
     const identityKey = actor ? JSON.stringify([actor.id, actor.role, actor.roleRevision, actor.permissions, actor.allNodes, actor.nodes, actor.allIpPools, actor.ipPoolIds, actor.allImageVersions, actor.imageVersionIds]) : '';
-    if (!actor) return <main className="identity-check"><Brand /><ErrorNotice message={identity.error} />{identity.loading ? <LoadingPanel /> : <div className="table-actions"><Button onClick={identity.refresh}>重新验证身份</Button><Button onClick={onLogout}>返回登录</Button></div>}</main>;
+    if (!actor) return <main className="identity-check"><Brand /><ErrorNotice message={identity.error} />{identity.loading ? <LoadingPanel /> : <div className="table-actions"><Button onClick={identity.refresh}>{t('common.reverifyIdentity')}</Button><Button onClick={onLogout}>{t('common.backToLogin')}</Button></div>}</main>;
     return <Workspace key={identityKey} api={api} actor={actor} identityError={identity.error} expiresAt={identity.data?.expiresAt} logout={() => { void logout(); }} dark={dark} toggleTheme={toggleTheme} refreshIdentity={identity.refresh} />;
 }
 
@@ -140,6 +143,7 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
     api: ApiClient; actor: AdminActor; identityError: string; expiresAt?: string | null; logout: () => void;
     dark: boolean; toggleTheme: () => void; refreshIdentity: () => void;
 }) {
+    const { t } = useI18n();
     const [provisioning, setProvisioning] = useState<{ id: string; node: string }>();
     const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
     const { page: route, operationId, vmUuid, nodeId: routeNodeId, node: routeNode, navigate } = useHashRoute();
@@ -151,6 +155,7 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
     const landingPage = workspaceLandingOrder.find(id => permitted(id));
     const selectedPage = entries.find(item => item.id === route) || entries.find(item => item.id === landingPage) || entries[0]!;
     const page = selectedPage.id;
+    const selectedLabel = t(`nav.${selectedPage.id}` as MessageKey) || selectedPage.label;
     const administrator = hasPermission(actor, 'resources.write') && actor.allNodes;
     const permittedPage = permitted(page);
     const groups = navigation.map(group => ({ ...group, items: group.items.filter(item => permitted(item.id)) })).filter(group => group.items.length);
@@ -171,8 +176,8 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
     const canMutate = canAccessNode(actor, node) && (!canReadNodes || Boolean(managedNode?.enabled) && !managedNode?.maintenance && !directory.error);
     const nodePage = ['virtual-machines', 'networks', 'ha-passthrough', 'storage', 'operations'].includes(page);
     useEffect(() => {
-        document.title = nodePage && node ? `${selectedPage.label} · ${node} · KvmControl` : `${selectedPage.label} · KvmControl`;
-    }, [selectedPage.label, nodePage, node]);
+        document.title = nodePage && node ? `${selectedLabel} · ${node} · KvmControl` : `${selectedLabel} · KvmControl`;
+    }, [selectedLabel, nodePage, node]);
     useEffect(() => {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }, [page, operationId, routeNode, routeNodeId]);
@@ -182,24 +187,25 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
     const accepted = (reply: AcceptedOperation) => {
         const canonical = nodes?.find(item => item.node.toLowerCase() === reply.operation.node.toLowerCase())?.node || reply.operation.node;
         if (reply.operation.provisioningIntentId) {
-            Toast.info(`创建业务意图 ${reply.operation.provisioningIntentId} 已持久受理；任务状态不代表 IP 已分配生效或回收。`);
+            Toast.info(t('common.provisioningIntentAccepted', { id: reply.operation.provisioningIntentId }));
             if (hasPermission(actor, 'vm.read') && hasPermission(actor, 'images.read')) setProvisioning({ id: reply.operation.provisioningIntentId, node: canonical });
         }
         if (hasPermission(actor, 'operation.read')) navigate('operations', reply.operation.id, canonical);
-        else Toast.info(`操作 ${reply.operation.id} 已受理；当前身份无 operation.read，无法读取终态，请由获授权管理员跟进。`);
-        Toast.info('请求已受理，请在操作记录中查看执行结果。');
+        else Toast.info(t('common.operationAcceptedNoRead', { id: reply.operation.id }));
+        Toast.info(t('common.requestAccepted'));
     };
     const openNode = (name: string) => navigate('virtual-machines', undefined, name);
+    const roleLabel = actor.roleDisplayName || (Object.hasOwn(roleKeys, actor.role) ? t(roleKeys[actor.role]!) : t('common.customRole'));
     return <>
-        <WorkspaceShell actor={actor} roleLabel={actor.roleDisplayName || roleLabels[actor.role] || '自定义角色'}
-            groups={groups} selected={selectedPage} detailLabel={vmUuid ? '虚拟机详情' : operationId ? '操作详情' : undefined}
+        <WorkspaceShell actor={actor} roleLabel={roleLabel}
+            groups={groups} selected={selectedPage} detailLabel={vmUuid ? t('common.vmDetails') : operationId ? t('common.operationDetails') : undefined}
             collapsed={collapsed} onCollapse={() => setCollapsed(value => !value)} onNavigate={id => navigate(id, undefined, node)}
             brand={<Brand />} expiresAt={expiresAt} logout={logout} dark={dark} toggleTheme={toggleTheme}
-            nodeSelector={needsNodes ? <div className="node-switcher"><label htmlFor="current-node"><IconServerStroked />当前节点</label><Select id="current-node" aria-label="当前节点" value={node || undefined} placeholder="暂无可访问节点" disabled={!availableNames.length} style={{ width: 164 }} optionList={availableNames.map(name => ({ label: name, value: name }))} onSelect={value => navigate(page, undefined, String(value))} /></div> : undefined}>
+            nodeSelector={needsNodes ? <div className="node-switcher"><label htmlFor="current-node"><IconServerStroked />{t('common.currentNode')}</label><Select id="current-node" aria-label={t('common.currentNode')} value={node || undefined} placeholder={t('common.noAccessibleNodes')} disabled={!availableNames.length} style={{ width: 164 }} optionList={availableNames.map(name => ({ label: name, value: name }))} onSelect={value => navigate(page, undefined, String(value))} /></div> : undefined}>
             <Suspense fallback={<LoadingPanel />}>
                 <ErrorNotice message={identityError} />
-                {nodePage && <><ErrorNotice message={clusters.error} /><ErrorNotice message={directory.error} />{managedNode && (!managedNode.enabled || managedNode.maintenance) && <Banner type="warning" fullMode={false} closeIcon={null} description={`${node} ${!managedNode.enabled ? '已停用' : '处于维护模式'}，暂停宿主变更。`} />}{current && !current.online && <Banner type="warning" fullMode={false} closeIcon={null} className="offline-banner" description={`${node} ${current.lastSeen ? '当前离线，所示指标为最后成功快照；节点操作可能失败。' : '尚未取得指标快照，请确认节点连接和采集服务。'}`} />}</>}
-                {!permittedPage ? <EmptyPanel title="无访问权限" description="此页面需要管理员权限。" />
+                {nodePage && <><ErrorNotice message={clusters.error} /><ErrorNotice message={directory.error} />{managedNode && (!managedNode.enabled || managedNode.maintenance) && <Banner type="warning" fullMode={false} closeIcon={null} description={t('common.nodePausedBanner', { node, status: !managedNode.enabled ? t('common.disabled') : t('common.maintenance') })} />}{current && !current.online && <Banner type="warning" fullMode={false} closeIcon={null} className="offline-banner" description={t(current.lastSeen ? 'common.nodeOfflineWithSeen' : 'common.nodeOfflineNoSeen', { node })} />}</>}
+                {!permittedPage ? <EmptyPanel title={t('common.noPermissionTitle')} description={t('common.noPermissionDesc')} />
                     : page === 'regions' || page === 'node-groups' || page === 'nodes' ? <ResourcesPage api={api} section={page} onOpenNode={openNode} canManage={administrator} actor={actor} />
                     : page === 'administrators' || page === 'audit' ? <AccessPage api={api} section={page} actor={actor} onIdentityChange={refreshIdentity} />
                     : page === 'ops-security' ? <OpsSecurityPage api={api} actor={actor} />
@@ -207,21 +213,28 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
                     : page === 'storage' ? <StoragePage key={node} api={api} node={node} />
                     : page === 'ha-passthrough' ? <AdvancedOpsPage key={node} api={api} node={node} actor={actor} canManage={canMutate} />
                     : page === 'ipam' ? <IpamPage key={node} api={api} actor={actor} node={node} />
-                    : deniedNode ? <EmptyPanel title="无节点访问权限" description="当前书签的节点不在你的授权范围内，请选择可访问节点。" />
+                    : deniedNode ? <EmptyPanel title={t('common.noNodeAccessTitle')} description={t('common.noNodeAccessDesc')} />
                     : page === 'overview' ? <OverviewPage api={api} node={node} nodes={nodes} loading={clusters.loading} error={clusters.error} updatedAt={clusters.updatedAt} refresh={clusters.refresh} onOpenNode={openNode} />
-                    : !node ? <EmptyPanel title={clusters.loading ? '正在获取节点…' : '尚无可访问节点'} description="请联系管理员添加节点或调整你的节点授权范围。" />
+                    : !node ? <EmptyPanel title={clusters.loading ? t('common.loadingNodes') : t('common.noNodesTitle')} description={t('common.noNodesDesc')} />
                     : page === 'virtual-machines' ? <VirtualMachinesPage key={node} api={api} node={node} nodeId={routeNodeId || managedNode?.id || ''} vmUuid={vmUuid} onSelect={(uuid, selectedNodeId) => navigate('virtual-machines', uuid, node, uuid ? selectedNodeId || routeNodeId || managedNode?.id : undefined)} onAccepted={accepted} canManage={canMutate} canAdopt={hasPermission(actor, 'vm.adopt') && canMutate} actor={actor} />
                     : page === 'networks' ? <NetworksPage key={node} api={api} node={node} onAccepted={accepted} canManage={canMutate} actor={actor} />
                     : <OperationsPage key={node} api={api} node={node} operationId={operationId} onSelect={id => navigate('operations', id, node)} />}
             </Suspense>
         </WorkspaceShell>
-        {provisioning && <SideSheet visible title="持久创建意图" width="min(720px, 100vw)" motion={false} onCancel={() => setProvisioning(undefined)}><Suspense fallback={<LoadingPanel />}><ProvisioningDetails api={api} node={provisioning.node} id={provisioning.id} canTerminate={hasPermission(actor, 'vm.create') && hasPermission(actor, 'images.use') && hasPermission(actor, 'ipam.release')} /></Suspense></SideSheet>}
+        {provisioning && <SideSheet visible title={t('common.provisioningIntentTitle')} width="min(720px, 100vw)" motion={false} onCancel={() => setProvisioning(undefined)}><Suspense fallback={<LoadingPanel />}><ProvisioningDetails api={api} node={provisioning.node} id={provisioning.id} canTerminate={hasPermission(actor, 'vm.create') && hasPermission(actor, 'images.use') && hasPermission(actor, 'ipam.release')} /></Suspense></SideSheet>}
     </>;
 }
-function Brand() { return <div className="brand"><span className="brand-mark"><IconGridView size="large" /></span><div>KvmControl<small>基础设施管理</small></div></div>; }
+function Brand() {
+    const { t } = useI18n();
+    return <div className="brand"><span className="brand-mark"><IconGridView size="large" /></span><div>KvmControl<small>{t('brand.subtitle')}</small></div></div>;
+}
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: boolean }> {
     state = { error: false };
     static getDerivedStateFromError() { return { error: true }; }
     componentDidCatch() { /* Never log state that may contain credentials. */ }
-    render() { return this.state.error ? <div className="empty-panel"><h1>界面遇到了问题</h1><p>请刷新后重新连接管理服务。</p><Button theme="solid" onClick={() => location.reload()}>刷新页面</Button></div> : this.props.children; }
+    render() {
+        if (!this.state.error) return this.props.children;
+        const locale = getActiveLocale();
+        return <div className="empty-panel"><h1>{translate(locale, 'common.errorBoundaryTitle')}</h1><p>{translate(locale, 'common.errorBoundaryDesc')}</p><Button theme="solid" onClick={() => location.reload()}>{translate(locale, 'common.errorBoundaryReload')}</Button></div>;
+    }
 }

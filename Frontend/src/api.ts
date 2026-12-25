@@ -1,4 +1,5 @@
 import type { AdminActor, AdminLogin, CurrentAdmin } from './resource-types';
+import { getActiveLocale } from './i18n';
 import type {
     AcceptedOperation, Bridge, BridgeType, ClusterNode, ConfigUpdate, CreateNatRequest,
     CreateVmRequest, HostStatus, NatRule, Operation, OperationSummary, PowerAction,
@@ -75,7 +76,7 @@ export class ApiClient {
         else signal?.addEventListener('abort', abort, { once: true });
         const timeout = setTimeout(() => controller.abort(new DOMException('请求超时', 'TimeoutError')), timeoutMs);
         try {
-            const headers = new Headers({ Accept: 'application/json', 'Accept-Language': 'zh-CN' });
+            const headers = new Headers({ Accept: 'application/json', 'Accept-Language': getActiveLocale() });
             if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
             if (body !== undefined) headers.set('Content-Type', 'application/json');
             if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);

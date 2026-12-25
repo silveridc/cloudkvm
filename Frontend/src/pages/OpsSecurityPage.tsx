@@ -3,6 +3,7 @@ import { Banner, Button, Input, InputNumber, Select, TabPane, Tabs, Table, Tag, 
 import { IconDelete, IconKey, IconPlus, IconSafeStroked, IconShield } from '@douyinfe/semi-icons';
 import type { ApiClient } from '../api';
 import { errorMessage, hasPermission } from '../api';
+import { useI18n } from '../i18n';
 import type { AdminActor } from '../resource-types';
 import type { AlertEvent, AlertRule, ApiToken, IssuedApiToken, TotpEnable, TotpSetup } from '../types';
 import { ActionDialog, ErrorNotice, Field, LoadingPanel, RefreshButton } from '../components';
@@ -16,6 +17,7 @@ interface OpsSecurityPageProps {
 }
 
 export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
+    const { locale, t } = useI18n();
     const canReadAlerts = hasPermission(actor, 'alerts.read');
     const canManageAlerts = hasPermission(actor, 'alerts.manage');
 
@@ -41,13 +43,13 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
 
     async function removeRule(id: string) {
         setError('');
-        try { await api.deleteAlertRule(id); Toast.success('告警规则已删除'); rules.refresh(); }
+        try { await api.deleteAlertRule(id); Toast.success(t('opsSecurity.ruleDeleted')); rules.refresh(); }
         catch (reason) { setError(errorMessage(reason)); }
     }
 
     async function revokeToken(id: string) {
         setError('');
-        try { await api.revokeApiToken(id); Toast.success('API 令牌已吊销'); tokens.refresh(); }
+        try { await api.revokeApiToken(id); Toast.success(t('opsSecurity.tokenRevoked')); tokens.refresh(); }
         catch (reason) { setError(errorMessage(reason)); }
     }
 
@@ -65,7 +67,7 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
             setTotpEnabled(reply);
             setTotpSetup(undefined);
             setTotpCode('');
-            Toast.success('TOTP 两步验证已启用');
+            Toast.success(t('opsSecurity.totpEnabledToast'));
             totp.refresh();
         } catch (reason) { setError(errorMessage(reason)); }
         finally { setBusy(false); }
@@ -77,7 +79,7 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
             await api.disableTotp(disableCode.trim());
             setDisableCode('');
             setTotpEnabled(undefined);
-            Toast.success('TOTP 两步验证已关闭');
+            Toast.success(t('opsSecurity.totpDisabledToast'));
             totp.refresh();
         } catch (reason) { setError(errorMessage(reason)); }
         finally { setBusy(false); }
@@ -86,19 +88,19 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
     return <div className="page-stack">
         <div className="section-heading">
             <div>
-                <h1>告警与安全凭据</h1>
-                <p className="muted">管理阈值告警规则、个人自动化 API Token（最小权限）与可选 TOTP 两步验证。</p>
+                <h1>{t('opsSecurity.title')}</h1>
+                <p className="muted">{t('opsSecurity.subtitle')}</p>
             </div>
         </div>
         <ErrorNotice message={error} />
         <Tabs type="line" defaultActiveKey={canReadAlerts ? 'alerts' : 'tokens'} tabPaneMotion={false}>
-            {canReadAlerts && <TabPane tab="阈值告警" itemKey="alerts">
+            {canReadAlerts && <TabPane tab={t('opsSecurity.tabAlerts')} itemKey="alerts">
                 <div className="page-stack">
                     <section className="panel">
                         <div className="panel-heading">
-                            <h2><span className="panel-title-icon"><IconShield aria-hidden="true" /></span>告警规则</h2>
+                            <h2><span className="panel-title-icon"><IconShield aria-hidden="true" /></span>{t('opsSecurity.alertRules')}</h2>
                             <div className="heading-actions">
-                                {canManageAlerts && <Button theme="solid" icon={<IconPlus />} onClick={() => setRuleOpen(true)}>新建规则</Button>}
+                                {canManageAlerts && <Button theme="solid" icon={<IconPlus />} onClick={() => setRuleOpen(true)}>{t('opsSecurity.newRule')}</Button>}
                                 <RefreshButton loading={rules.loading} onClick={rules.refresh} />
                             </div>
                         </div>
@@ -110,18 +112,18 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
                                     size="small"
                                     pagination={false}
                                     dataSource={rules.data ?? []}
-                                    empty={<span className="muted">暂无告警规则</span>}
+                                    empty={<span className="muted">{t('opsSecurity.noRules')}</span>}
                                     columns={[
-                                        { title: '名称', dataIndex: 'name' },
-                                        { title: '指标', dataIndex: 'metric', render: (v: string) => <Tag size="small">{v}</Tag> },
-                                        { title: '阈值', dataIndex: 'threshold', render: (v: number, row?: AlertRule) => row?.metric === 'offline' ? '离线触发' : `${v}%` },
-                                        { title: '节点过滤', dataIndex: 'nodeFilter', render: (v: string) => v || '全部节点' },
-                                        { title: 'Webhook', dataIndex: 'hasWebhook', render: (v: boolean) => v ? '已配置' : '无' },
+                                        { title: t('opsSecurity.colName'), dataIndex: 'name' },
+                                        { title: t('opsSecurity.colMetric'), dataIndex: 'metric', render: (v: string) => <Tag size="small">{v}</Tag> },
+                                        { title: t('opsSecurity.colThreshold'), dataIndex: 'threshold', render: (v: number, row?: AlertRule) => row?.metric === 'offline' ? t('opsSecurity.offlineTrigger') : `${v}%` },
+                                        { title: t('opsSecurity.colNodeFilter'), dataIndex: 'nodeFilter', render: (v: string) => v || t('common.allNodes') },
+                                        { title: 'Webhook', dataIndex: 'hasWebhook', render: (v: boolean) => v ? t('common.configured') : t('common.none') },
                                         {
-                                            title: '操作',
+                                            title: t('opsSecurity.colActions'),
                                             key: 'actions',
                                             width: 100,
-                                            render: (_: unknown, row?: AlertRule) => row && canManageAlerts ? <Button size="small" type="danger" icon={<IconDelete />} onClick={() => { void removeRule(row.id); }}>删除</Button> : <span className="muted">—</span>,
+                                            render: (_: unknown, row?: AlertRule) => row && canManageAlerts ? <Button size="small" type="danger" icon={<IconDelete />} onClick={() => { void removeRule(row.id); }}>{t('common.delete')}</Button> : <span className="muted">—</span>,
                                         },
                                     ]}
                                 />
@@ -131,7 +133,7 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
 
                     <section className="panel">
                         <div className="panel-heading">
-                            <h2>告警事件</h2>
+                            <h2>{t('opsSecurity.alertEvents')}</h2>
                             <RefreshButton loading={events.loading} onClick={events.refresh} />
                         </div>
                         <div className="panel-body">
@@ -142,14 +144,14 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
                                     size="small"
                                     pagination={{ pageSize: 10 }}
                                     dataSource={events.data ?? []}
-                                    empty={<span className="muted">暂无告警记录</span>}
+                                    empty={<span className="muted">{t('opsSecurity.noEvents')}</span>}
                                     columns={[
-                                        { title: '规则', dataIndex: 'ruleName' },
-                                        { title: '节点', dataIndex: 'nodeName', render: (v: string) => <span className="mono">{v}</span> },
-                                        { title: '指标', dataIndex: 'metric' },
-                                        { title: '当前值', dataIndex: 'observedValue' },
-                                        { title: '状态', dataIndex: 'state', render: (v: string) => <Tag size="small" color={v === 'firing' ? 'red' : 'green'}>{v === 'firing' ? '触发中' : '已恢复'}</Tag> },
-                                        { title: '触发时间', dataIndex: 'triggeredAt', render: (v: string) => formatDate(v) },
+                                        { title: t('opsSecurity.colRule'), dataIndex: 'ruleName' },
+                                        { title: t('opsSecurity.colNode'), dataIndex: 'nodeName', render: (v: string) => <span className="mono">{v}</span> },
+                                        { title: t('opsSecurity.colMetric'), dataIndex: 'metric' },
+                                        { title: t('opsSecurity.colObservedValue'), dataIndex: 'observedValue' },
+                                        { title: t('opsSecurity.colState'), dataIndex: 'state', render: (v: string) => <Tag size="small" color={v === 'firing' ? 'red' : 'green'}>{v === 'firing' ? t('opsSecurity.firing') : t('opsSecurity.resolved')}</Tag> },
+                                        { title: t('opsSecurity.colTriggeredAt'), dataIndex: 'triggeredAt', render: (v: string) => formatDate(v, locale) },
                                     ]}
                                 />
                             )}
@@ -158,12 +160,12 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
                 </div>
             </TabPane>}
 
-            <TabPane tab="API 自动化令牌" itemKey="tokens">
+            <TabPane tab={t('opsSecurity.tabTokens')} itemKey="tokens">
                 <section className="panel">
                     <div className="panel-heading">
-                        <h2><span className="panel-title-icon"><IconKey aria-hidden="true" /></span>我的 API Token</h2>
+                        <h2><span className="panel-title-icon"><IconKey aria-hidden="true" /></span>{t('opsSecurity.myTokens')}</h2>
                         <div className="heading-actions">
-                            <Button theme="solid" icon={<IconPlus />} onClick={() => setTokenOpen(true)}>签发令牌</Button>
+                            <Button theme="solid" icon={<IconPlus />} onClick={() => setTokenOpen(true)}>{t('opsSecurity.issueToken')}</Button>
                             <RefreshButton loading={tokens.loading} onClick={tokens.refresh} />
                         </div>
                     </div>
@@ -172,7 +174,7 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
                             type="warning"
                             fullMode={false}
                             description={<div>
-                                <strong>新令牌仅展示一次，请立即保存：</strong>
+                                <strong>{t('opsSecurity.tokenOnceBanner')}</strong>
                                 <div className="mono" style={{ marginTop: 6 }}><CopyValue value={issuedToken.plainTextToken} label="API Token" /></div>
                             </div>}
                         />}
@@ -183,18 +185,18 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
                                 size="small"
                                 pagination={false}
                                 dataSource={tokens.data ?? []}
-                                empty={<span className="muted">暂未签发 API 令牌</span>}
+                                empty={<span className="muted">{t('opsSecurity.noTokens')}</span>}
                                 columns={[
-                                    { title: '名称', dataIndex: 'name' },
-                                    { title: '前缀', dataIndex: 'prefix', render: (v: string) => <span className="mono">{v}…</span> },
-                                    { title: '状态', dataIndex: 'revoked', render: (v: boolean) => <Tag size="small" color={v ? 'grey' : 'green'}>{v ? '已吊销' : '有效'}</Tag> },
-                                    { title: '过期时间', dataIndex: 'expiresAt', render: (v: string) => formatDate(v) },
-                                    { title: '最近使用', dataIndex: 'lastUsedAt', render: (v?: string | null) => v ? formatDate(v) : '未使用' },
+                                    { title: t('opsSecurity.colName'), dataIndex: 'name' },
+                                    { title: t('opsSecurity.colPrefix'), dataIndex: 'prefix', render: (v: string) => <span className="mono">{v}…</span> },
+                                    { title: t('opsSecurity.colState'), dataIndex: 'revoked', render: (v: boolean) => <Tag size="small" color={v ? 'grey' : 'green'}>{v ? t('common.revoked') : t('common.active')}</Tag> },
+                                    { title: t('opsSecurity.colExpiresAt'), dataIndex: 'expiresAt', render: (v: string) => formatDate(v, locale) },
+                                    { title: t('opsSecurity.colLastUsedAt'), dataIndex: 'lastUsedAt', render: (v?: string | null) => v ? formatDate(v, locale) : t('common.unused') },
                                     {
-                                        title: '操作',
+                                        title: t('opsSecurity.colActions'),
                                         key: 'actions',
                                         width: 100,
-                                        render: (_: unknown, row?: ApiToken) => row && !row.revoked ? <Button size="small" type="danger" onClick={() => { void revokeToken(row.id); }}>吊销</Button> : <span className="muted">—</span>,
+                                        render: (_: unknown, row?: ApiToken) => row && !row.revoked ? <Button size="small" type="danger" onClick={() => { void revokeToken(row.id); }}>{t('opsSecurity.revoke')}</Button> : <span className="muted">—</span>,
                                     },
                                 ]}
                             />
@@ -203,7 +205,7 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
                 </section>
             </TabPane>
 
-            <TabPane tab="TOTP 两步验证" itemKey="totp">
+            <TabPane tab={t('opsSecurity.tabTotp')} itemKey="totp">
                 <section className="panel">
                     <div className="panel-heading">
                         <h2><span className="panel-title-icon"><IconSafeStroked aria-hidden="true" /></span>TOTP 2FA（RFC 6238）</h2>
@@ -211,26 +213,26 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
                     </div>
                     <div className="panel-body page-stack">
                         <ErrorNotice message={totp.error} />
-                        <p>当前状态：{totp.data?.enabled ? <Tag color="green">已启用（剩余恢复码 {totp.data.recoveryCodesRemaining}）</Tag> : <Tag color="grey">未启用</Tag>}</p>
-                        {!totp.data?.enabled && !totpSetup && <Button theme="solid" loading={busy} onClick={() => { void startTotpSetup(); }}>生成密钥并绑定</Button>}
+                        <p>{t('opsSecurity.totpStatusLabel')}{totp.data?.enabled ? <Tag color="green">{t('opsSecurity.totpEnabledStatus', { count: totp.data.recoveryCodesRemaining })}</Tag> : <Tag color="grey">{t('common.notEnabled')}</Tag>}</p>
+                        {!totp.data?.enabled && !totpSetup && <Button theme="solid" loading={busy} onClick={() => { void startTotpSetup(); }}>{t('opsSecurity.totpSetupBtn')}</Button>}
                         {totpSetup && <div className="page-stack">
                             <Banner type="info" fullMode={false} closeIcon={null} description={<div>
-                                <div>请将以下 Base32 密钥录入验证器 App：</div>
-                                <div className="mono" style={{ marginTop: 4 }}><CopyValue value={totpSetup.secretBase32} label="TOTP 密钥" /></div>
+                                <div>{t('opsSecurity.totpSetupHint')}</div>
+                                <div className="mono" style={{ marginTop: 4 }}><CopyValue value={totpSetup.secretBase32} label={t('opsSecurity.totpSecretLabel')} /></div>
                                 <div className="mono" style={{ marginTop: 4, fontSize: 12 }}><CopyValue value={totpSetup.otpAuthUri} label="otpauth URI" /></div>
                             </div>} />
                             <div className="table-actions">
-                                <Input value={totpCode} maxLength={6} placeholder="输入 6 位动态码" style={{ width: 180 }} onChange={setTotpCode} />
-                                <Button theme="solid" loading={busy} onClick={() => { void confirmTotpEnable(); }}>验证并启用</Button>
+                                <Input value={totpCode} maxLength={6} placeholder={t('opsSecurity.totpCodePlaceholder')} style={{ width: 180 }} onChange={setTotpCode} />
+                                <Button theme="solid" loading={busy} onClick={() => { void confirmTotpEnable(); }}>{t('opsSecurity.totpEnableBtn')}</Button>
                             </div>
                         </div>}
                         {totpEnabled && <Banner type="warning" fullMode={false} description={<div>
-                            <strong>请保存以下一次性恢复码（仅展示一次）：</strong>
+                            <strong>{t('opsSecurity.totpRecoveryBanner')}</strong>
                             <div className="mono" style={{ marginTop: 6 }}>{totpEnabled.recoveryCodes.join('  ')}</div>
                         </div>} />}
                         {totp.data?.enabled && <div className="table-actions">
-                            <Input value={disableCode} placeholder="输入动态码或恢复码" style={{ width: 220 }} onChange={setDisableCode} />
-                            <Button type="danger" loading={busy} onClick={() => { void confirmTotpDisable(); }}>关闭 2FA</Button>
+                            <Input value={disableCode} placeholder={t('opsSecurity.totpDisablePlaceholder')} style={{ width: 220 }} onChange={setDisableCode} />
+                            <Button type="danger" loading={busy} onClick={() => { void confirmTotpDisable(); }}>{t('opsSecurity.totpDisableBtn')}</Button>
                         </div>}
                     </div>
                 </section>
@@ -243,6 +245,7 @@ export default function OpsSecurityPage({ api, actor }: OpsSecurityPageProps) {
 }
 
 function CreateAlertRuleDialog({ api, onClose, onDone }: { api: ApiClient; onClose: () => void; onDone: () => void }) {
+    const { t } = useI18n();
     const [name, setName] = useState('');
     const [metric, setMetric] = useState('cpu');
     const [threshold, setThreshold] = useState<number | string>(85);
@@ -254,21 +257,22 @@ function CreateAlertRuleDialog({ api, onClose, onDone }: { api: ApiClient; onClo
         setBusy(true); setError('');
         try {
             await api.createAlertRule({ name: name.trim(), metric, threshold: Number(threshold) || 85, nodeFilter: nodeFilter.trim() || undefined, webhookUrl: webhookUrl.trim() || undefined, enabled: true });
-            Toast.success('告警规则已创建');
+            Toast.success(t('opsSecurity.ruleCreated'));
             onDone();
         } catch (reason) { setError(errorMessage(reason)); }
         finally { setBusy(false); }
     }
-    return <ActionDialog visible title="新建阈值告警规则" busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="确认创建">
-        <Field label="规则名称" htmlFor="alert-name"><Input id="alert-name" value={name} maxLength={64} onChange={setName} /></Field>
-        <Field label="监控指标" htmlFor="alert-metric"><Select id="alert-metric" value={metric} style={{ width: '100%' }} optionList={[{ label: 'CPU 使用率 (%)', value: 'cpu' }, { label: '内存使用率 (%)', value: 'memory' }, { label: '磁盘使用率 (%)', value: 'disk' }, { label: '节点离线', value: 'offline' }]} onSelect={v => setMetric(String(v))} /></Field>
-        {metric !== 'offline' && <Field label="触发阈值 (%)" htmlFor="alert-threshold"><InputNumber id="alert-threshold" min={1} max={100} value={threshold} onChange={setThreshold} /></Field>}
-        <Field label="节点名称过滤（可选）" htmlFor="alert-node"><Input id="alert-node" value={nodeFilter} placeholder="留空监控全部节点" onChange={setNodeFilter} /></Field>
-        <Field label="Webhook URL（可选）" htmlFor="alert-webhook"><Input id="alert-webhook" value={webhookUrl} placeholder="https://..." onChange={setWebhookUrl} /></Field>
+    return <ActionDialog visible title={t('opsSecurity.dialogRuleTitle')} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('opsSecurity.dialogRuleSubmit')}>
+        <Field label={t('opsSecurity.fieldRuleName')} htmlFor="alert-name"><Input id="alert-name" value={name} maxLength={64} onChange={setName} /></Field>
+        <Field label={t('opsSecurity.fieldMetric')} htmlFor="alert-metric"><Select id="alert-metric" value={metric} style={{ width: '100%' }} optionList={[{ label: t('opsSecurity.metricCpu'), value: 'cpu' }, { label: t('opsSecurity.metricMemory'), value: 'memory' }, { label: t('opsSecurity.metricDisk'), value: 'disk' }, { label: t('opsSecurity.metricOffline'), value: 'offline' }]} onSelect={v => setMetric(String(v))} /></Field>
+        {metric !== 'offline' && <Field label={t('opsSecurity.fieldThreshold')} htmlFor="alert-threshold"><InputNumber id="alert-threshold" min={1} max={100} value={threshold} onChange={setThreshold} /></Field>}
+        <Field label={t('opsSecurity.fieldNodeFilter')} htmlFor="alert-node"><Input id="alert-node" value={nodeFilter} placeholder={t('opsSecurity.fieldNodeFilterPlaceholder')} onChange={setNodeFilter} /></Field>
+        <Field label={t('opsSecurity.fieldWebhook')} htmlFor="alert-webhook"><Input id="alert-webhook" value={webhookUrl} placeholder="https://..." onChange={setWebhookUrl} /></Field>
     </ActionDialog>;
 }
 
 function CreateTokenDialog({ api, onClose, onIssued }: { api: ApiClient; onClose: () => void; onIssued: (reply: IssuedApiToken) => void }) {
+    const { t } = useI18n();
     const [name, setName] = useState('');
     const [expiresInDays, setExpiresInDays] = useState<number | string>(30);
     const [busy, setBusy] = useState(false);
@@ -277,14 +281,14 @@ function CreateTokenDialog({ api, onClose, onIssued }: { api: ApiClient; onClose
         setBusy(true); setError('');
         try {
             const reply = await api.createApiToken({ name: name.trim(), expiresInDays: Number(expiresInDays) || 30 });
-            Toast.success('API Token 已签发');
+            Toast.success(t('opsSecurity.tokenIssued'));
             onIssued(reply);
         } catch (reason) { setError(errorMessage(reason)); }
         finally { setBusy(false); }
     }
-    return <ActionDialog visible title="签发 API Token" busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="确认签发">
-        <Banner type="info" fullMode={false} closeIcon={null} description="签发的令牌继承你当前权限的子集，且明文仅显示一次。请勿提交到代码仓库。" />
-        <Field label="令牌名称" htmlFor="token-name"><Input id="token-name" value={name} maxLength={64} placeholder="如 ci-automation" onChange={setName} /></Field>
-        <Field label="有效天数 (1–365)" htmlFor="token-days"><InputNumber id="token-days" min={1} max={365} precision={0} value={expiresInDays} onChange={setExpiresInDays} /></Field>
+    return <ActionDialog visible title={t('opsSecurity.dialogTokenTitle')} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('opsSecurity.dialogTokenSubmit')}>
+        <Banner type="info" fullMode={false} closeIcon={null} description={t('opsSecurity.dialogTokenHint')} />
+        <Field label={t('opsSecurity.fieldTokenName')} htmlFor="token-name"><Input id="token-name" value={name} maxLength={64} placeholder={t('opsSecurity.fieldTokenNamePlaceholder')} onChange={setName} /></Field>
+        <Field label={t('opsSecurity.fieldTokenDays')} htmlFor="token-days"><InputNumber id="token-days" min={1} max={365} precision={0} value={expiresInDays} onChange={setExpiresInDays} /></Field>
     </ActionDialog>;
 }

@@ -5,10 +5,12 @@ import { BarChart, LineChart } from 'echarts/charts';
 import { AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 import { Button } from './semi';
+import { useI18n } from './i18n';
 
 registerCharts([BarChart, LineChart, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, AriaComponent, SVGRenderer]);
 
 export function MetricChart({ option, label }: { option: EChartsCoreOption; label: string }) {
+    const { t } = useI18n();
     const container = useRef<HTMLDivElement>(null);
     const instance = useRef<ECharts | null>(null);
     const [range, setRange] = useState<[number, number]>([0, 100]);
@@ -59,7 +61,7 @@ export function MetricChart({ option, label }: { option: EChartsCoreOption; labe
     }, [option, label]);
     const reset = () => instance.current?.dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
     return <div className="chart-container">
-        <div className="chart-toolbar"><span>滚轮缩放 · 拖动平移 · 双击还原</span><span className="chart-range" aria-live="polite">显示范围 {Math.round(range[0])}–{Math.round(range[1])}%</span><Button size="small" theme="borderless" onClick={reset} aria-label={`重置${label}缩放`}>重置视图</Button></div>
+        <div className="chart-toolbar"><span>{t('overview.chartHint')}</span><span className="chart-range" aria-live="polite">{t('overview.chartRange', { start: Math.round(range[0]), end: Math.round(range[1]) })}</span><Button size="small" theme="borderless" onClick={reset} aria-label={t('overview.chartResetAria', { label })}>{t('overview.chartReset')}</Button></div>
         <div ref={container} className="metric-chart" role="img" aria-label={label} onDoubleClick={reset} />
     </div>;
 }
