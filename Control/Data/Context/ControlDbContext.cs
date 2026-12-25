@@ -61,6 +61,10 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
 
     public DbSet<VmRecycleBinRow> VmRecycleBin => Set<VmRecycleBinRow>();
 
+    public DbSet<VmBackupPolicyRow> VmBackupPolicies => Set<VmBackupPolicyRow>();
+
+    public DbSet<VmBackupRecordRow> VmBackups => Set<VmBackupRecordRow>();
+
     public DbSet<NodeAgentRow> NodeAgents => Set<NodeAgentRow>();
 
     public Task LockAccessAsync(CancellationToken cancellationToken = default)
@@ -364,6 +368,38 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             entity.HasIndex(row => new { row.State, row.ExpiresAt }).HasDatabaseName("ix_recycle_state_expires");
             entity.HasIndex(row => new { row.VmUuid, row.State }).HasDatabaseName("ix_recycle_uuid_state");
             entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_recycle_node");
+        });
+
+        modelBuilder.Entity<VmBackupPolicyRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmUuid).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.LastStatus).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.NodeId, row.VmUuid }).HasDatabaseName("uq_backup_policy_node_uuid").IsUnique();
+            entity.HasIndex(row => new { row.Enabled, row.NextRunAt }).HasDatabaseName("ix_backup_policy_due");
+            entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_backup_policy_node");
+        });
+
+        modelBuilder.Entity<VmBackupRecordRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.AgentId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmUuid).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.PolicyId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.State).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.DiskSha256).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.CorrelationId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.NodeId, row.VmUuid, row.State }).HasDatabaseName("ix_backup_node_uuid_state");
+            entity.HasIndex(row => new { row.State, row.ExpiresAt }).HasDatabaseName("ix_backup_state_expires");
+            entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_backup_node");
         });
 
         foreach (IMutableEntityType entity in modelBuilder.Model.GetEntityTypes())

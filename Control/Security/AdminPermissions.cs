@@ -36,6 +36,8 @@ public static partial class AdminPermissions
         public const string Credentials = "vm.credentials";
         public const string Rescue = "vm.rescue";
         public const string Reinstall = "vm.reinstall";
+        public const string Snapshot = "vm.snapshot";
+        public const string Backup = "vm.backup";
     }
 
     public static class Ipam
@@ -69,5 +71,12 @@ public static partial class AdminPermissions
         public const string Manage = "images.manage";
         public const string Upload = "images.upload";
         public const string Use = "images.use";
+    }
+
+    public static class Storage
+    {
+        public const string Read = "storage.read";
+        public const string Manage = "storage.manage";
+        public const string MountIso = "iso.mount";
     }
 }

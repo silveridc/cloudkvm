@@ -26,6 +26,10 @@ internal static class OperationAuditMetadata
             "vm.template" => "vm.configure",
             "vm.clone" => "vm.create",
             "vm.recycle" or "vm.restore" or "vm.purge" => "vm.delete",
+            "vm.snapshot.create" or "vm.snapshot.revert" or "vm.snapshot.delete" => "vm.snapshot",
+            "vm.backup.create" or "vm.backup.restore" or "vm.backup.delete" => "vm.backup",
+            "vm.iso.mount" or "vm.iso.eject" => "iso.mount",
+            "vm.disk.attach" or "vm.disk.resize" or "vm.disk.detach" => "storage.manage",
             _ => null,
         };
     }
@@ -35,6 +39,10 @@ internal static class OperationAuditMetadata
         // New workflows must opt in after reviewing any durable business reservations.
         return type is "vm.create" or "vm.power" or "vm.power.batch" or "vm.delete" or "vm.adopt"
             or "vm.rescue" or "vm.reinstall" or "vm.template" or "vm.clone" or "vm.recycle" or "vm.restore" or "vm.purge"
+            or "vm.snapshot.create" or "vm.snapshot.revert" or "vm.snapshot.delete"
+            or "vm.backup.create" or "vm.backup.restore" or "vm.backup.delete"
+            or "vm.iso.mount" or "vm.iso.eject"
+            or "vm.disk.attach" or "vm.disk.resize" or "vm.disk.detach"
             or "network.bridge.create" or "network.bridge.delete" or "network.nat.create" or "network.nat.delete";
     }
 

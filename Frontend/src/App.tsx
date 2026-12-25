@@ -17,6 +17,7 @@ const NetworksPage = lazy(() => import('./pages/NetworksPage'));
 const OperationsPage = lazy(() => import('./pages/OperationsPage'));
 const ResourcesPage = lazy(() => import('./pages/ResourcesPage'));
 const ImagesPage = lazy(() => import('./pages/ImagesPage'));
+const StoragePage = lazy(() => import('./pages/StoragePage'));
 const AccessPage = lazy(() => import('./pages/AccessPage'));
 
 const tokenKey = 'kvmcontrol.tab-token';
@@ -153,7 +154,7 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
     const groups = navigation.map(group => ({ ...group, items: group.items.filter(item => permitted(item.id)) })).filter(group => group.items.length);
     const loadNodes = useCallback((signal: AbortSignal) => api.clusters(signal), [api]);
     const loadDirectory = useCallback((signal: AbortSignal) => getManagedNodes(api, signal), [api]);
-    const needsNodes = permittedPage && ['overview', 'virtual-machines', 'networks', 'operations', 'nodes', 'images', 'ipam'].includes(page);
+    const needsNodes = permittedPage && ['overview', 'virtual-machines', 'networks', 'storage', 'operations', 'nodes', 'images', 'ipam'].includes(page);
     const canReadNodes = hasPermission(actor, 'nodes.read');
     const clusters = useResource(loadNodes, 15_000, needsNodes && canReadNodes);
     const directory = useResource(loadDirectory, 15_000, needsNodes && canReadNodes);
@@ -166,7 +167,7 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
     const managedNode = directory.data?.find(item => item.name.toLowerCase() === node.toLowerCase());
     // Server independently enforces current maintenance and enabled policy for capability-only actors.
     const canMutate = canAccessNode(actor, node) && (!canReadNodes || Boolean(managedNode?.enabled) && !managedNode?.maintenance && !directory.error);
-    const nodePage = ['virtual-machines', 'networks', 'operations'].includes(page);
+    const nodePage = ['virtual-machines', 'networks', 'storage', 'operations'].includes(page);
     useEffect(() => {
         document.title = nodePage && node ? `${selectedPage.label} · ${node} · KvmControl` : `${selectedPage.label} · KvmControl`;
     }, [selectedPage.label, nodePage, node]);
@@ -200,6 +201,7 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
                     : page === 'regions' || page === 'node-groups' || page === 'nodes' ? <ResourcesPage api={api} section={page} onOpenNode={openNode} canManage={administrator} actor={actor} />
                     : page === 'administrators' || page === 'audit' ? <AccessPage api={api} section={page} actor={actor} onIdentityChange={refreshIdentity} />
                     : page === 'images' ? <ImagesPage key={node} api={api} node={node} canManage={hasPermission(actor, 'images.manage') && actor.allNodes && actor.allImageVersions} actor={actor} />
+                    : page === 'storage' ? <StoragePage key={node} api={api} node={node} />
                     : page === 'ipam' ? <IpamPage key={node} api={api} actor={actor} node={node} />
                     : deniedNode ? <EmptyPanel title="无节点访问权限" description="当前书签的节点不在你的授权范围内，请选择可访问节点。" />
                     : page === 'overview' ? <OverviewPage api={api} node={node} nodes={nodes} loading={clusters.loading} error={clusters.error} updatedAt={clusters.updatedAt} refresh={clusters.refresh} onOpenNode={openNode} />

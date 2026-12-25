@@ -221,3 +221,84 @@ export interface CloneVmRequest {
     start: boolean;
     cloudInit: { userName: string; sshAuthorizedKeys: string[]; ipv4Address: string; ipv4Gateway: string | null; dnsServers: string[]; searchDomain: string };
 }
+export interface VmSnapshot {
+    name: string;
+    description: string;
+    state: string;
+    createdAt: string;
+    isCurrent: boolean;
+    parentName: string;
+}
+export interface VmBackup {
+    backupId: string;
+    vmName: string;
+    vmUuid: string;
+    description: string;
+    state: string;
+    sizeBytes: number;
+    diskSha256: string;
+    createdAt: string;
+    expiresAt?: string | null;
+    ownershipKind: string;
+    policyId?: string | null;
+    actorName: string;
+}
+export interface VmBackupPolicy {
+    id: string;
+    nodeId: string;
+    nodeName: string;
+    vmUuid: string;
+    vmName: string;
+    enabled: boolean;
+    intervalHours: number;
+    retentionCount: number;
+    retentionDays: number;
+    nextRunAt: string;
+    lastRunAt?: string | null;
+    lastStatus?: string | null;
+    revision: number;
+    updatedAt: string;
+}
+export interface UpsertVmBackupPolicyRequest {
+    expectedUuid: string;
+    enabled: boolean;
+    intervalHours: number;
+    retentionCount: number;
+    retentionDays: number;
+}
+export interface StoragePool {
+    name: string;
+    kind: string;
+    path: string;
+    contents: string[];
+    totalBytes?: number | null;
+    availableBytes?: number | null;
+    available: boolean;
+}
+export interface IsoImage {
+    fileName: string;
+    sizeBytes: number;
+    modifiedAt: string;
+}
+export interface IsoLibrary {
+    directory: string;
+    images: IsoImage[];
+}
+export interface VmMedia {
+    name: string;
+    uuid: string;
+    targetDevice: string;
+    mountedIsoFileName: string;
+    persistentApplied: boolean;
+    liveApplied: boolean;
+}
+export interface VmDataDisk {
+    targetDevice: string;
+    diskId: string;
+    fileName: string;
+    virtualSizeBytes: number;
+    physicalSizeBytes: number;
+    format: string;
+    managed: boolean;
+    canResize: boolean;
+}

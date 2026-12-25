@@ -2,7 +2,7 @@ import type { AdminActor, AdminLogin, CurrentAdmin } from './resource-types';
 import type {
     AcceptedOperation, Bridge, BridgeType, ClusterNode, ConfigUpdate, CreateNatRequest,
     CreateVmRequest, HostStatus, NatRule, Operation, OperationSummary, PowerAction,
-    OperationPage, OperationFilters, ReinstallVmRequest, SystemDisk, UpdateConfigRequest, UpdateVmHardwareOptionsRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmConfig, VmCredentialsReset, VmCredentialsResetRequest, VmHardwareOptions, VmRecycleBinItem, VmRescueState, VncConsole, CloneVmRequest,
+    OperationPage, OperationFilters, IsoLibrary, ReinstallVmRequest, StoragePool, SystemDisk, UpdateConfigRequest, UpdateVmHardwareOptionsRequest, UpsertVmBackupPolicyRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmBackup, VmBackupPolicy, VmConfig, VmCredentialsReset, VmCredentialsResetRequest, VmDataDisk, VmHardwareOptions, VmMedia, VmRecycleBinItem, VmRescueState, VmSnapshot, VncConsole, CloneVmRequest,
 } from './types';
 
 export const ADMIN_API_PREFIX = '/api/v1/admin';
@@ -41,7 +41,7 @@ export function canAccessNode(actor: AdminActor, node: string): boolean {
     return Boolean(node.trim()) && (actor.allNodes || actor.nodes.some(name => name.toLowerCase() === node.toLowerCase()));
 }
 export function canWriteNode(actor: AdminActor, node: string): boolean {
-    return canAccessNode(actor, node) && actor.permissions?.some(permission => ['vm.create', 'vm.power', 'vm.delete', 'vm.configure', 'vm.resize', 'vm.console', 'vm.adopt', 'vm.credentials', 'vm.rescue', 'vm.reinstall', 'network.bridge.create', 'network.bridge.delete', 'network.nat.create', 'network.nat.delete'].includes(permission));
+    return canAccessNode(actor, node) && actor.permissions?.some(permission => ['vm.create', 'vm.power', 'vm.delete', 'vm.configure', 'vm.resize', 'vm.console', 'vm.adopt', 'vm.credentials', 'vm.rescue', 'vm.reinstall', 'vm.snapshot', 'vm.backup', 'storage.manage', 'iso.mount', 'network.bridge.create', 'network.bridge.delete', 'network.nat.create', 'network.nat.delete'].includes(permission));
 }
 function validateApiPath(path: string): void {
     if (!path.startsWith(`${ADMIN_API_PREFIX}/`) || /[\\#\s]/.test(path)) throw new ApiError('不支持的 API 地址。');
@@ -169,6 +169,72 @@ export class ApiClient {
     }
     async updateCloudInit(node: string, name: string, body: { expectedUuid: string; cloudInit: CloneVmRequest['cloudInit'] }): Promise<{ name: string; uuid: string; userName: string; ipv4Address: string; networkSha256: string }> {
         return (await this.request<{ name: string; uuid: string; userName: string; ipv4Address: string; networkSha256: string }>(vmPath(node, name, '/cloudinit'), 'PUT', body)).data;
+    }
+    snapshots(node: string, name: string, expectedUuid: string, signal?: AbortSignal) {
+        return this.get<VmSnapshot[]>(vmPath(node, name, `/snapshots?expectedUuid=${encodeURIComponent(expectedUuid)}`), signal);
+    }
+    createSnapshot(node: string, name: string, body: { expectedUuid: string; snapshotName: string; description?: string }, key: string) {
+        return this.enqueue(vmPath(node, name, '/snapshots'), 'POST', body, key);
+    }
+    revertSnapshot(node: string, name: string, snapshotName: string, expectedUuid: string, key: string) {
+        return this.enqueue(vmPath(node, name, `/snapshots/${encodeURIComponent(snapshotName)}/revert`), 'POST', { expectedUuid }, key);
+    }
+    deleteSnapshot(node: string, name: string, snapshotName: string, expectedUuid: string, key: string) {
+        return this.enqueue(vmPath(node, name, `/snapshots/${encodeURIComponent(snapshotName)}?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE', undefined, key);
+    }
+    backups(node: string, name: string, expectedUuid: string, signal?: AbortSignal) {
+        return this.get<VmBackup[]>(vmPath(node, name, `/backups?expectedUuid=${encodeURIComponent(expectedUuid)}`), signal);
+    }
+    createBackup(node: string, name: string, body: { expectedUuid: string; description?: string }, key: string) {
+        return this.enqueue(vmPath(node, name, '/backups'), 'POST', body, key);
+    }
+    restoreBackup(node: string, name: string, backupId: string, body: { expectedUuid: string; force: boolean; start: boolean }, key: string) {
+        return this.enqueue(vmPath(node, name, `/backups/${encodeURIComponent(backupId)}/restore`), 'POST', body, key);
+    }
+    deleteBackup(node: string, name: string, backupId: string, expectedUuid: string, key: string) {
+        return this.enqueue(vmPath(node, name, `/backups/${encodeURIComponent(backupId)}?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE', undefined, key);
+    }
+    async backupPolicy(node: string, name: string, expectedUuid: string, signal?: AbortSignal): Promise<VmBackupPolicy | null> {
+        try {
+            const reply = await this.request<VmBackupPolicy | null>(vmPath(node, name, `/backuppolicy?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'GET', undefined, signal);
+            return reply.data;
+        } catch (error) {
+            if (error instanceof ApiError && error.message.includes('服务未返回所需数据')) return null;
+            throw error;
+        }
+    }
+    async upsertBackupPolicy(node: string, name: string, body: UpsertVmBackupPolicyRequest): Promise<VmBackupPolicy> {
+        return (await this.request<VmBackupPolicy>(vmPath(node, name, '/backuppolicy'), 'PUT', body)).data;
+    }
+    async deleteBackupPolicy(node: string, name: string, expectedUuid: string): Promise<{ deleted: boolean }> {
+        return (await this.request<{ deleted: boolean }>(vmPath(node, name, `/backuppolicy?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE')).data;
+    }
+    storagePools(node: string, signal?: AbortSignal) {
+        return this.get<StoragePool[]>(apiPath(node, '/storage/pools'), signal);
+    }
+    isoImages(node: string, signal?: AbortSignal) {
+        return this.get<IsoLibrary>(apiPath(node, '/storage/isos'), signal);
+    }
+    vmMedia(node: string, name: string, expectedUuid: string, signal?: AbortSignal) {
+        return this.get<VmMedia>(vmPath(node, name, `/media?expectedUuid=${encodeURIComponent(expectedUuid)}`), signal);
+    }
+    mountIso(node: string, name: string, body: { expectedUuid: string; isoFileName: string; applyLive: boolean }, key: string) {
+        return this.enqueue(vmPath(node, name, '/media'), 'PUT', body, key);
+    }
+    ejectIso(node: string, name: string, expectedUuid: string, applyLive: boolean, key: string) {
+        return this.enqueue(vmPath(node, name, `/media?expectedUuid=${encodeURIComponent(expectedUuid)}&applyLive=${applyLive ? 'true' : 'false'}`), 'DELETE', undefined, key);
+    }
+    vmDataDisks(node: string, name: string, expectedUuid: string, signal?: AbortSignal) {
+        return this.get<VmDataDisk[]>(vmPath(node, name, `/disks?expectedUuid=${encodeURIComponent(expectedUuid)}`), signal);
+    }
+    createDataDisk(node: string, name: string, body: { expectedUuid: string; sizeGiB: number; diskId?: string }, key: string) {
+        return this.enqueue(vmPath(node, name, '/disks'), 'POST', body, key);
+    }
+    resizeDataDisk(node: string, name: string, target: string, body: { expectedUuid: string; sizeGiB: number }, key: string) {
+        return this.enqueue(vmPath(node, name, `/disks/${encodeURIComponent(target)}`), 'PUT', body, key);
+    }
+    detachDataDisk(node: string, name: string, target: string, expectedUuid: string, deleteFile: boolean, key: string) {
+        return this.enqueue(vmPath(node, name, `/disks/${encodeURIComponent(target)}?expectedUuid=${encodeURIComponent(expectedUuid)}&deleteFile=${deleteFile ? 'true' : 'false'}`), 'DELETE', undefined, key);
     }
     bridges(node: string, signal?: AbortSignal) { return this.get<Bridge[]>(apiPath(node, '/networks/bridges'), signal); }
     createBridge(node: string, request: { name: string; type: BridgeType; ports: string[] }, key: string) { return this.enqueue(apiPath(node, '/networks/bridges'), 'POST', request, key); }
