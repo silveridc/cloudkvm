@@ -1,5 +1,4 @@
 using Control.Ipam;
-using Control.Security;
 using Control.Services;
 
 namespace Control.Controllers;
@@ -10,7 +9,6 @@ namespace Control.Controllers;
 public sealed class ProvisioningController(ProvisioningService provisioningService) : AdminControllerBase
 {
     [HttpGet("{id}")]
-    [AdminPermission("vm.read")]
     [ProducesResponseType<Response<IpamCreationIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string node, string id, CancellationToken cancellationToken)
     {
@@ -18,7 +16,6 @@ public sealed class ProvisioningController(ProvisioningService provisioningServi
     }
 
     [HttpPost("{id}/reconcile")]
-    [AdminPermission("vm.read")]
     [ProducesResponseType<Response<IpamCreationIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Reconcile(string node, string id, CancellationToken cancellationToken)
     {
@@ -26,7 +23,6 @@ public sealed class ProvisioningController(ProvisioningService provisioningServi
     }
 
     [HttpPost("{id}/terminate")]
-    [AdminPermission("vm.create")]
     [ProducesResponseType<Response<IpamCreationIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Terminate(string node, string id, CancellationToken cancellationToken)
     {

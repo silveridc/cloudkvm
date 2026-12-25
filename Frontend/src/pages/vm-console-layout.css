@@ -1,0 +1,91 @@
+/* Resource summary, navigation and work cards stay separate within the console shell. */
+.console-workspace .vm-details { min-width: 0; gap: 14px; }
+.console-workspace .vm-summary { border-radius: 8px; background: var(--panel-bg); }
+.console-workspace .vm-summary .vm-resource-heading { padding: 16px 20px 10px; gap: 12px 20px; }
+.console-workspace .vm-resource-name { display: flex; align-items: center; gap: 12px; }
+.console-workspace .vm-resource-icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border: 0; border-radius: 8px; background: var(--app-accent-soft); color: var(--app-accent); font-size: 20px; }
+.console-workspace .vm-summary .vm-title { min-width: 0; gap: 6px 10px; }
+.console-workspace .vm-summary .vm-title h1 { font-size: 19px; line-height: 1.4; letter-spacing: -.015em; }
+.console-workspace .vm-summary .vm-title h1 span { font-size: 12px; letter-spacing: 0; }
+.console-workspace .vm-resource-actions { gap: 8px; }
+.console-workspace .vm-power-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+.console-workspace .vm-summary .vm-identity { margin: 0; padding: 0 20px 14px 72px; gap: 4px 18px; line-height: 1.5; font-size: 12px; }
+.console-workspace .vm-identity-label { color: var(--app-muted); font-size: 11px; }
+.console-workspace .vm-summary-metrics { padding: 12px 0; gap: 0; background: var(--app-surface-subtle); border-top: 1px solid var(--app-border-subtle); }
+.console-workspace .vm-summary-metrics > div { padding: 0 20px; }
+.console-workspace .vm-summary-metrics > div + div { border-inline-start: 1px solid var(--app-border-subtle); }
+.console-workspace .vm-summary-metrics dt { margin-bottom: 3px; font-size: 11px; color: var(--app-muted); }
+.console-workspace .vm-summary-metrics dd { min-width: 0; font-size: 15px; line-height: 1.45; font-weight: 600; }
+.console-workspace .vm-summary-metrics dd.mono { font-size: 13px; }
+
+/* Preserve Semi's single scrolling tablist and its native keyboard/focus behavior. */
+.console-workspace .vm-detail-tabs > .semi-tabs-bar { margin-bottom: 14px; padding-inline: 18px; border: 1px solid var(--app-border); border-radius: 8px; background: var(--panel-bg); box-shadow: var(--app-shadow); }
+.console-workspace .vm-detail-tabs > .semi-tabs-bar .semi-tabs-tab { min-height: 42px; margin-inline: 0 24px; padding-block: 10px; font-size: 13px; line-height: 20px; font-weight: 500; }
+.console-workspace .vm-detail-tabs > .semi-tabs-bar .semi-tabs-tab:last-child { margin-inline-end: 0; }
+.console-workspace .vm-detail-tabs > .semi-tabs-bar .semi-tabs-tab-active { font-weight: 600; }
+.console-workspace .vm-detail-tabs > .semi-tabs-bar .semi-tabs-tab:not(.semi-tabs-tab-disabled):hover { background: var(--app-surface-subtle); }
+.console-workspace .vm-detail-tabs > .semi-tabs-content { min-width: 0; }
+
+.console-workspace .vm-overview-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 20px; }
+.console-workspace .vm-overview-layout > .panel,
+.console-workspace .vm-detail-tabs .maintenance-panel { border-radius: 8px; background: var(--panel-bg); }
+.console-workspace .vm-overview-layout .panel-heading,
+.console-workspace .vm-maintenance-layout > .panel > .panel-heading { min-height: 58px; padding: 14px 20px; }
+.console-workspace .vm-overview-layout .panel-heading h2,
+.console-workspace .vm-maintenance-layout > .panel > .panel-heading h2 { font-size: 14px; line-height: 1.6; font-weight: 600; }
+.console-workspace .vm-overview-layout .panel-title-icon { color: var(--app-secondary); }
+.console-workspace .vm-overview-layout > .panel > .panel-body { padding: 20px; gap: 20px; }
+.console-workspace .vm-overview-layout .detail-section { padding-top: 20px; }
+.console-workspace .vm-overview-layout .detail-section > h3 { margin-bottom: 12px; font-size: 13px; font-weight: 600; }
+.console-workspace .vm-overview-layout .detail-grid { gap: 12px; }
+.console-workspace .vm-overview-layout .detail-grid > div { padding: 12px 14px; border-radius: 6px; }
+.console-workspace .vm-overview-layout .form-grid { column-gap: 16px; }
+.console-workspace .vm-overview-layout .form-field { margin-top: 0; }
+.console-workspace .vm-overview-layout .semi-input-number,
+.console-workspace .vm-overview-layout .semi-input-wrapper { min-width: 0; max-width: 100%; }
+.console-workspace .vm-runtime-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.console-workspace .vm-runtime-metrics > * { min-width: 0; }
+.console-workspace .vm-runtime-metrics .resource-meter { max-width: none; }
+.console-workspace .vm-runtime-metrics .meter-label { flex-wrap: wrap; gap: 4px 8px; }
+.console-workspace .vm-runtime-metrics .plain-metric strong { font-size: 22px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.console-workspace .vm-metadata-editor h4 { font-size: 14px; line-height: 1.6; }
+.console-workspace .vm-metadata-editor .vm-notes { margin-block: 6px 16px; color: var(--app-secondary); font-size: 12px; line-height: 1.75; }
+.console-workspace .vm-maintenance-layout { gap: 20px; }
+
+@media (max-width: 1200px) {
+    .console-workspace .vm-overview-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+    .console-workspace .vm-details { gap: 14px; }
+    .console-workspace .vm-summary .vm-resource-heading { padding: 18px 16px 12px; gap: 14px; }
+    .console-workspace .vm-resource-name { align-items: flex-start; gap: 10px; }
+    .console-workspace .vm-resource-icon { flex-basis: 36px; width: 36px; height: 36px; font-size: 20px; }
+    .console-workspace .vm-summary .vm-title h1 { font-size: 19px; }
+    .console-workspace .vm-summary .vm-title h1 span { display: block; margin-top: 3px; }
+    .console-workspace .vm-summary .vm-resource-actions { gap: 8px; }
+    .console-workspace .vm-summary .vm-identity { padding: 0 16px 16px; gap: 6px 16px; }
+    .console-workspace .vm-summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+    .console-workspace .vm-summary-metrics > div { padding: 14px 16px; }
+    .console-workspace .vm-summary-metrics > div:nth-child(odd) { border-inline-start: 0; }
+    .console-workspace .vm-summary-metrics > div:nth-child(n + 3) { border-top: 1px solid var(--app-border-subtle); }
+    .console-workspace .vm-summary-metrics dd { font-size: 14px; }
+    .console-workspace .vm-summary-metrics dd.mono { font-size: 12px; }
+    .console-workspace .vm-detail-tabs > .semi-tabs-bar { margin-bottom: 14px; padding-inline: 14px; }
+    .console-workspace .vm-detail-tabs > .semi-tabs-bar .semi-tabs-tab { min-height: 46px; margin-inline-end: 22px; padding-block: 13px; }
+    .console-workspace .vm-overview-layout,
+    .console-workspace .vm-maintenance-layout { gap: 14px; }
+    .console-workspace .vm-overview-layout .panel-heading,
+    .console-workspace .vm-maintenance-layout > .panel > .panel-heading { min-height: 52px; padding: 12px 14px; }
+    .console-workspace .vm-overview-layout > .panel > .panel-body { padding: 16px 14px; gap: 16px; }
+    .console-workspace .vm-overview-layout .detail-section { padding-top: 16px; }
+    .console-workspace .vm-overview-layout .detail-grid { gap: 8px; }
+    .console-workspace .vm-overview-layout .detail-grid > div { padding: 10px; }
+}
+
+@media (max-width: 420px) {
+    .console-workspace .vm-overview-layout .detail-grid,
+    .console-workspace .vm-overview-layout .form-grid { grid-template-columns: minmax(0, 1fr); }
+    .console-workspace .vm-runtime-metrics { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .console-workspace .vm-summary .vm-resource-actions > .semi-button { max-width: 100%; }
+}

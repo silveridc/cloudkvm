@@ -13,7 +13,23 @@ public sealed class OperationWorker(
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        return Task.WhenAll(Enumerable.Range(0, _workerCount).Select(_ => RunWorkerAsync(stoppingToken)));
+        return Task.WhenAll(Enumerable.Range(0, _workerCount).Select(_ => RunWorkerAsync(stoppingToken)).Append(ObserveCancellationsAsync(stoppingToken)));
+    }
+
+    private async Task ObserveCancellationsAsync(CancellationToken stoppingToken)
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(250));
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                await operationQueue.ObserveCancellationsAsync(stoppingToken);
+            }
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError(exception, "Unable to observe remote operation cancellations.");
+            }
+        }
     }
 
     private async Task RunWorkerAsync(CancellationToken stoppingToken)
@@ -34,23 +50,14 @@ public sealed class OperationWorker(
     private async Task ExecuteOperationAsync(OperationWorkItem item, CancellationToken stoppingToken)
     {
         ControlOperation operation = item.Operation;
-        lock (operation)
-        {
-            operation.StartedAt ??= DateTimeOffset.UtcNow;
-            operation.Stages = [new(OperationStage.Prepare, operation.StartedAt.Value)];
-            operation.Status = OperationStatus.Running;
-        }
-
-        if (!await SaveSafelyAsync(operation))
-        {
-            Complete(operation, StatusCode.Unavailable, "Operation state storage is unavailable.");
-            await SaveSafelyAsync(operation);
-            operationQueue.ReleaseQueueSlot();
-            return;
-        }
-
         try
         {
+            // A cancellation and a start contend on the shared cache, never on a process-local object.
+            if (!await operationQueue.TryStartAsync(operation))
+            {
+                return;
+            }
+
             using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             timeout.CancelAfter(_executionTimeout);
             await operationQueue.PrepareExecutionAsync(operation, timeout.Token);
@@ -91,8 +98,12 @@ public sealed class OperationWorker(
         }
         finally
         {
-            await SaveSafelyAsync(operation);
-            operationQueue.ReleaseQueueSlot();
+            if (operation.CompletedAt is not null)
+            {
+                await SaveSafelyAsync(operation);
+            }
+
+            operationQueue.ReleaseQueueSlot(operation);
         }
     }
 

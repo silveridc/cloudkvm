@@ -23,7 +23,6 @@ service ClusterAgent {
   rpc ResizeVirtualMachineDisk(ResizeVirtualMachineDiskRequest) returns (ResizeVirtualMachineDiskReply);
   rpc OpenVncConsole(OpenVncConsoleRequest) returns (OpenVncConsoleReply);
   rpc GetNodeMetrics(NodeMetricsRequest) returns (NodeMetricsReply);
-  rpc ProxyVnc(stream VncProxyFrame) returns (stream VncProxyFrame);
   rpc GetNodeInventory(NodeInventoryRequest) returns (NodeInventoryReply);
   rpc ListAdoptionCandidates(AdoptionCandidatesRequest) returns (AdoptionCandidatesReply);
   rpc GetVirtualMachineAdoptionPreview(VirtualMachineRequest) returns (AdoptionPreviewReply);
@@ -39,6 +38,24 @@ service ClusterAgent {
   rpc RegisterExistingImage(RegisterExistingImageRequest) returns (ImageTransferReceiptReply);
   rpc VerifyImageReplica(VerifyImageReplicaRequest) returns (ImageTransferReceiptReply);
   rpc GetVirtualMachineNetwork(VirtualMachineNetworkRequest) returns (VirtualMachineNetworkReply);
+  rpc GetVmPolicy(GetVmPolicyRequest) returns (VmPolicyReply);
+  rpc UpdateVmPolicy(UpdateVmPolicyRequest) returns (VmPolicyReply);
+  rpc BatchVmPower(BatchVmPowerRequest) returns (BatchVmPowerReply);
+  rpc GetHostDiagnostics(HostDiagnosticsRequest) returns (HostDiagnosticsReply);
+  rpc GetVirtualMachineResourceLimits(GetVirtualMachineResourceLimitsRequest) returns (VirtualMachineResourceLimitsReply);
+  rpc UpdateVirtualMachineResourceLimits(UpdateVirtualMachineResourceLimitsRequest) returns (UpdateVirtualMachineResourceLimitsReply);
+  rpc ResetVirtualMachineCredentials(ResetVirtualMachineCredentialsRequest) returns (ResetVirtualMachineCredentialsReply);
+  rpc GetVirtualMachineRescueMode(GetVirtualMachineRescueModeRequest) returns (VirtualMachineRescueStateReply);
+  rpc SetVirtualMachineRescueMode(SetVirtualMachineRescueModeRequest) returns (VirtualMachineRescueStateReply);
+  rpc ReinstallVirtualMachine(ReinstallVirtualMachineRequest) returns (VirtualMachineReply);
+  rpc MoveVirtualMachineToRecycleBin(RecycleVirtualMachineRequest) returns (RecycleVirtualMachineReply);
+  rpc RestoreVirtualMachineFromRecycleBin(RestoreVirtualMachineRequest) returns (VirtualMachineReply);
+  rpc PurgeRecycledVirtualMachine(PurgeRecycledVirtualMachineRequest) returns (PurgeRecycledVirtualMachineReply);
+  rpc ConvertVirtualMachineToTemplate(ConvertVmToTemplateRequest) returns (VirtualMachineTemplateReply);
+  rpc CloneVirtualMachine(CloneVirtualMachineRequest) returns (VirtualMachineReply);
+  rpc GetVirtualMachineHardwareOptions(VmHardwareOptionsRequest) returns (VmHardwareOptionsReply);
+  rpc UpdateVirtualMachineHardwareOptions(UpdateVmHardwareOptionsRequest) returns (VmHardwareOptionsReply);
+  rpc UpdateVirtualMachineCloudInit(UpdateVmCloudInitRequest) returns (VmCloudInitReply);
 }
 
 message NodeMetricsRequest {}
@@ -137,6 +154,9 @@ enum VirtualMachinePowerAction {
   VIRTUAL_MACHINE_POWER_ACTION_SHUTDOWN = 2;
   VIRTUAL_MACHINE_POWER_ACTION_REBOOT = 3;
   VIRTUAL_MACHINE_POWER_ACTION_FORCE_OFF = 4;
+  VIRTUAL_MACHINE_POWER_ACTION_RESET = 5;
+  VIRTUAL_MACHINE_POWER_ACTION_PAUSE = 6;
+  VIRTUAL_MACHINE_POWER_ACTION_RESUME = 7;
 }
 
 message ChangePowerStateRequest {
@@ -313,12 +333,6 @@ message OpenVncConsoleRequest {
 message OpenVncConsoleReply {
   string session_id = 1;
   string password = 2;
-}
-// h2 vnc透传
-// HTTP/2 streaming proxy frame for VNC traffic.
-message VncProxyFrame {
-  string session_id = 1;
-  bytes data = 2;
 }
 
 message NodeInventoryRequest {}
@@ -528,4 +542,306 @@ message GuestNetworkInterface {
   string name = 1;
   string mac = 2;
   repeated string addresses = 3;
+}
+
+message GetVmPolicyRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+message UpdateVmPolicyRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string revision = 4;
+  bool delete_protection = 5;
+  bool auto_start = 6;
+  int32 startup_order = 7;
+  int32 startup_delay_seconds = 8;
+  int32 shutdown_timeout_seconds = 9;
+}
+message VmPolicyReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string revision = 4;
+  bool delete_protection = 5;
+  bool auto_start = 6;
+  int32 startup_order = 7;
+  int32 startup_delay_seconds = 8;
+  int32 shutdown_timeout_seconds = 9;
+}
+message VmPowerTarget {
+  string name = 1;
+  string uuid = 2;
+}
+message BatchVmPowerRequest {
+  string expected_agent_id = 1;
+  string action = 2;
+  repeated VmPowerTarget targets = 3;
+}
+message VmPowerResult {
+  string name = 1;
+  string uuid = 2;
+  string status = 3;
+  string message = 4;
+}
+message BatchVmPowerReply {
+  string agent_id = 1;
+  repeated VmPowerResult results = 2;
+}
+
+message HostDiagnosticsRequest {
+  optional int32 minutes = 1;
+  optional int32 lines = 2;
+}
+message HostDiagnosticsReply {
+  int64 observed_at_unix_ms = 1;
+  int32 minutes = 2;
+  int32 lines = 3;
+  string systemd_status = 4;
+  string journal_status = 5;
+  bool truncated = 6;
+  repeated HostDiagnosticsUnit units = 7;
+  repeated HostDiagnosticsJournalEntry journal = 8;
+}
+message HostDiagnosticsUnit {
+  string unit = 1;
+  string availability = 2;
+  string load_state = 3;
+  string active_state = 4;
+  string sub_state = 5;
+}
+message HostDiagnosticsJournalEntry {
+  int64 timestamp_unix_ms = 1;
+  string unit = 2;
+  optional int32 priority = 3;
+  string category = 4;
+}
+
+message GetVirtualMachineResourceLimitsRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+message UpdateVirtualMachineResourceLimitsRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string revision = 4;
+  string interface_mac = 5;
+  string disk_target = 6;
+  optional uint64 inbound_mbps = 7;
+  optional uint64 outbound_mbps = 8;
+  optional uint64 total_bytes_per_second = 9;
+  optional uint64 read_bytes_per_second = 10;
+  optional uint64 write_bytes_per_second = 11;
+  optional uint64 total_iops = 12;
+  optional uint64 read_iops = 13;
+  optional uint64 write_iops = 14;
+  bool apply_live = 15;
+}
+message VmInterfaceResourceLimits {
+  string interface_mac = 1;
+  uint64 inbound_kib_per_second = 2;
+  uint64 outbound_kib_per_second = 3;
+}
+message VmDiskResourceLimits {
+  string disk_target = 1;
+  uint64 total_bytes_per_second = 2;
+  uint64 read_bytes_per_second = 3;
+  uint64 write_bytes_per_second = 4;
+  uint64 total_iops = 5;
+  uint64 read_iops = 6;
+  uint64 write_iops = 7;
+}
+message VirtualMachineResourceLimitsReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string revision = 4;
+  repeated VmInterfaceResourceLimits interfaces = 5;
+  repeated VmDiskResourceLimits disks = 6;
+  bool config_only = 7;
+}
+message UpdateVirtualMachineResourceLimitsReply {
+  VirtualMachineResourceLimitsReply limits = 1;
+  bool persistent_applied = 2;
+  bool live_applied = 3;
+  string live_message = 4;
+}
+
+message ResetVirtualMachineCredentialsRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string user_name = 4;
+  optional string password = 5;
+  repeated string ssh_authorized_keys = 6;
+}
+
+message ResetVirtualMachineCredentialsReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string guest_agent = 4;
+  bool password_applied = 5;
+  bool ssh_keys_applied = 6;
+}
+
+message GetVirtualMachineRescueModeRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message SetVirtualMachineRescueModeRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  bool enable = 4;
+  bool reboot = 5;
+}
+
+message VirtualMachineRescueStateReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  bool enabled = 4;
+  string iso_path = 5;
+  bool rebooted = 6;
+}
+
+message ReinstallVirtualMachineRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string creation_id = 4;
+  string image_version_id = 5;
+  string image_sha256 = 6;
+  string base_image = 7;
+  CloudInitConfig cloud_init = 8;
+  bool force = 9;
+  bool start = 10;
+  bool reset_nvram = 11;
+}
+
+message RecycleVirtualMachineRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string delete_id = 4;
+  bool force = 5;
+}
+
+message RecycleVirtualMachineReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string delete_id = 4;
+  string ownership_kind = 5;
+  string manifest_sha256 = 6;
+}
+
+message RestoreVirtualMachineRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string delete_id = 4;
+  bool start = 5;
+}
+
+message PurgeRecycledVirtualMachineRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string delete_id = 4;
+  string creation_id = 5;
+  bool delete_storage = 6;
+}
+
+message PurgeRecycledVirtualMachineReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string delete_id = 4;
+  bool storage_removed = 5;
+  bool can_release = 6;
+}
+
+message ConvertVmToTemplateRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message VirtualMachineTemplateReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  bool is_template = 4;
+  string marked_at = 5;
+}
+
+message CloneVirtualMachineRequest {
+  string source_name = 1;
+  string source_expected_uuid = 2;
+  string expected_agent_id = 3;
+  string target_name = 4;
+  bool linked = 5;
+  string bridge_name = 6;
+  string mac_address = 7;
+  uint64 memory_mib = 8;
+  uint32 virtual_cpu_count = 9;
+  CloudInitConfig cloud_init = 10;
+  bool start = 11;
+}
+
+message VmHardwareOptionsRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message UpdateVmHardwareOptionsRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string expected_revision = 4;
+  bool update_boot_order = 5;
+  repeated string boot_order = 6;
+  optional string machine_type = 7;
+  optional string bios = 8;
+  optional string cpu_mode = 9;
+  optional string cpu_model = 10;
+}
+
+message VmHardwareOptionsReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string revision = 4;
+  repeated string boot_order = 5;
+  string machine_type = 6;
+  string bios = 7;
+  string cpu_mode = 8;
+  string cpu_model = 9;
+  bool is_template = 10;
+  bool config_only = 11;
+}
+
+message UpdateVmCloudInitRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  CloudInitConfig cloud_init = 4;
+}
+
+message VmCloudInitReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string user_name = 4;
+  string ipv4_address = 5;
+  string network_sha256 = 6;
 }

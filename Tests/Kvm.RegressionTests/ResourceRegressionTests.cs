@@ -132,13 +132,14 @@ public static class ResourceRegressionTests
             StatusCode.FailedPrecondition,
             "A retained client must block mutations when maintenance is enabled later.");
         ExpectRpc(() => client.CreateBridge(new CreateBridgeRequest()), StatusCode.FailedPrecondition, "Blocking network mutations must obey current maintenance policy.");
-        ExpectRpc(
-            () =>
+        await ExpectRpcAsync(
+            async () =>
             {
-                using AsyncDuplexStreamingCall<VncProxyFrame, VncProxyFrame> call = client.ProxyVnc();
+                using AsyncUnaryCall<OpenVncConsoleReply> call = client.OpenVncConsoleAsync(new OpenVncConsoleRequest { Name = "must-not-run" });
+                await call.ResponseAsync;
             },
             StatusCode.FailedPrecondition,
-            "Streaming console calls must be rejected before transport creation during maintenance.");
+            "Console creation must be rejected before transport creation during maintenance.");
         using CancellationTokenSource cancelled = new();
         cancelled.Cancel();
 

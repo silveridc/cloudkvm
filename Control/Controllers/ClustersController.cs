@@ -1,6 +1,5 @@
 using Control.Model.Requests;
 using Control.Resources;
-using Control.Security;
 using Control.Services;
 using CreateVmHttpRequest = Control.Model.Requests.CreateVirtualMachineRequest;
 using ResizeDiskHttpRequest = Control.Model.Requests.ResizeVirtualMachineDiskRequest;
@@ -14,7 +13,6 @@ namespace Control.Controllers;
 public sealed class ClustersController(ClusterManagementService clusterService) : AdminControllerBase
 {
     [HttpGet]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<IReadOnlyList<ClusterNodeSummaryResponse>>>(StatusCodes.Status200OK)]
     public IActionResult ListClusters()
     {
@@ -22,7 +20,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpGet("{node}")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<ClusterHostStatusResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetHostStatus(string node, CancellationToken cancellationToken)
     {
@@ -30,7 +27,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpGet("{node}/inventory")]
-    [AdminPermission("inventory.read")]
     [ProducesResponseType<Response<NodeInventoryResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetInventory(string node, CancellationToken cancellationToken)
     {
@@ -38,7 +34,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpGet("{node}/vms")]
-    [AdminPermission("vm.read")]
     [ProducesResponseType<Response<IReadOnlyList<VirtualMachineResponse>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListVirtualMachines(string node, CancellationToken cancellationToken)
     {
@@ -46,7 +41,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpGet("{node}/adoptions/candidates")]
-    [AdminPermission("vm.adopt")]
     [ProducesResponseType<Response<VirtualMachineAdoptionCandidatesResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListAdoptionCandidates(string node, CancellationToken cancellationToken)
     {
@@ -54,7 +48,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpGet("{node}/vms/{name}/adoption")]
-    [AdminPermission("vm.adopt")]
     [ProducesResponseType<Response<VirtualMachineAdoptionPreviewResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAdoptionPreview(string node, string name, CancellationToken cancellationToken)
     {
@@ -62,7 +55,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpPost("{node}/vms/{name}/adoption")]
-    [AdminPermission("vm.adopt")]
     [ProducesResponseType<Response<OperationResponse>>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> AdoptExistingVirtualMachine(string node, string name, AdoptExistingVirtualMachineRequest? request, CancellationToken cancellationToken)
     {
@@ -70,7 +62,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpGet("{node}/vms/{name}")]
-    [AdminPermission("vm.read")]
     [ProducesResponseType<Response<VirtualMachineResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetVirtualMachine(string node, string name, CancellationToken cancellationToken)
     {
@@ -78,7 +69,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpPost("{node}/vms/{name}/power")]
-    [AdminPermission("vm.power")]
     [ProducesResponseType<Response<OperationResponse>>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> ChangePowerState(string node, string name, ChangeVirtualMachinePowerStateRequest request, CancellationToken cancellationToken)
     {
@@ -86,7 +76,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpPost("{node}/vms")]
-    [AdminPermission("vm.create")]
     [ProducesResponseType<Response<OperationResponse>>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> CreateVirtualMachine(string node, CreateVmHttpRequest request, CancellationToken cancellationToken)
     {
@@ -94,7 +83,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpDelete("{node}/vms/{name}")]
-    [AdminPermission("vm.delete")]
     [ProducesResponseType<Response<OperationResponse>>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> DeleteVirtualMachine(string node, string name, [FromQuery] bool force = false, [FromQuery] bool deleteStorage = true, CancellationToken cancellationToken = default, [FromQuery] string? expectedUuid = null)
     {
@@ -102,7 +90,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpGet("{node}/vms/{name}/config")]
-    [AdminPermission("vm.read")]
     [ProducesResponseType<Response<VirtualMachineConfigResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetVirtualMachineConfig(string node, string name, CancellationToken cancellationToken)
     {
@@ -110,7 +97,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpPut("{node}/vms/{name}/config")]
-    [AdminPermission("vm.configure")]
     [ProducesResponseType<Response<UpdateVirtualMachineConfigResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateVirtualMachineConfig(string node, string name, UpdateConfigHttpRequest request, CancellationToken cancellationToken)
     {
@@ -118,7 +104,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
     }
 
     [HttpPut("{node}/vms/{name}/disk")]
-    [AdminPermission("vm.resize")]
     [ProducesResponseType<Response<VirtualMachineSystemDiskResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ResizeVirtualMachineDisk(string node, string name, ResizeDiskHttpRequest request, CancellationToken cancellationToken)
     {
@@ -127,7 +112,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
 
     // Put the one-use ticket in a secure HttpOnly cookie; keep the VNC password in the noVNC URL fragment.
     [HttpPost("{node}/vms/{name}/consoles")]
-    [AdminPermission("vm.console")]
     [ProducesResponseType<Response<VncConsoleResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> OpenVncConsole(string node, string name, CancellationToken cancellationToken)
     {
@@ -137,7 +121,7 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
             return result.ErrorResult!;
         }
 
-        WriteVncCookie(result.Data.Ticket);
-        return Success(result.Data.Console);
+        VncConsoleProxy.WriteTicketCookie(Response, result.Data.Ticket);
+        return Model.Response.Response.Success(result.Data.Console);
     }
 }

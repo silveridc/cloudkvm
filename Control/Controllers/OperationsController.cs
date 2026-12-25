@@ -1,5 +1,4 @@
 using Control.Model;
-using Control.Security;
 using Control.Services;
 
 namespace Control.Controllers;
@@ -7,9 +6,18 @@ namespace Control.Controllers;
 [ApiController]
 [ApiVersion("1.0")]
 [Route("/api/v{version:apiVersion}/admin/clusters/{node}/operations")]
-[AdminPermission("operation.read")]
 public sealed class OperationsController(OperationQueryService operationQueryService) : AdminControllerBase
 {
+    [HttpPost("{id}/cancel")]
+    [ProducesResponseType<Response<OperationResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<Response<OperationCancelConflictResponse>>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Cancel(string node, string id, CancellationToken cancellationToken = default)
+    {
+        return FromResult(await operationQueryService.CancelAsync(node, id, CurrentActor(), cancellationToken));
+    }
+
     // Newest first; before is an exclusive creation-time cursor.
     [HttpGet]
     [ProducesResponseType<Response<IReadOnlyList<OperationSummaryResponse>>>(StatusCodes.Status200OK)]

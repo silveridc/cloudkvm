@@ -10,7 +10,6 @@ namespace Control.Controllers;
 public sealed class ImagesController(ImageManagementService imageService) : AdminControllerBase
 {
     [HttpGet("versions")]
-    [AdminPermission("images.read")]
     [ProducesResponseType<Response<IReadOnlyList<ImageVersion>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Versions([FromQuery] int limit = 100, CancellationToken cancellationToken = default)
     {
@@ -18,7 +17,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
     }
 
     [HttpGet("versions/{id}")]
-    [AdminPermission("images.read")]
     [ProducesResponseType<Response<ImageVersion>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Version(string id, CancellationToken cancellationToken)
     {
@@ -26,7 +24,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
     }
 
     [HttpPost("versions")]
-    [AdminPermission("images.manage")]
     [ProducesResponseType<Response<ImageVersion>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateVersion(ImageVersionInput input, CancellationToken cancellationToken)
     {
@@ -34,7 +31,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
     }
 
     [HttpPut("versions/{id}")]
-    [AdminPermission("images.manage")]
     [ProducesResponseType<Response<ImageVersion>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateVersion(string id, ImageVersionStateInput input, CancellationToken cancellationToken)
     {
@@ -42,7 +38,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
     }
 
     [HttpGet("versions/{id}/replicas")]
-    [AdminPermission("images.read")]
     [ProducesResponseType<Response<IReadOnlyList<ImageNodeReplica>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Replicas(string id, CancellationToken cancellationToken)
     {
@@ -51,7 +46,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
 
     [HttpGet("directory")]
     [AdminSuperAdmin]
-    [AdminPermission("images.upload")]
     [ProducesResponseType<Response<ImageDirectoryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ImageDirectory([FromQuery] string node, CancellationToken cancellationToken)
     {
@@ -60,7 +54,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
 
     [HttpPost("pathregistrations")]
     [AdminSuperAdmin]
-    [AdminPermission("images.upload")]
     [ProducesResponseType<Response<ImageUploadIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RegisterPath(ImagePathRegistrationInput input, CancellationToken cancellationToken)
     {
@@ -68,7 +61,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
     }
 
     [HttpGet("uploads/{id}")]
-    [AdminPermission("images.upload")]
     [ProducesResponseType<Response<ImageUploadIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Upload(string id, CancellationToken cancellationToken)
     {
@@ -76,7 +68,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
     }
 
     [HttpPost("uploads/{id}/cancel")]
-    [AdminPermission("images.upload")]
     [ProducesResponseType<Response<ImageUploadIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CancelUpload(string id, ImageRevisionInput input, CancellationToken cancellationToken)
     {
@@ -84,7 +75,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
     }
 
     [HttpPost("uploads/{id}/reconcile")]
-    [AdminPermission("images.upload")]
     [ProducesResponseType<Response<ImageUploadIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ReconcileUpload(string id, ImageRevisionInput input, CancellationToken cancellationToken)
     {
@@ -92,7 +82,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
     }
 
     [HttpPost("uploads/{id}/abort")]
-    [AdminPermission("images.upload")]
     [ProducesResponseType<Response<ImageUploadIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> AbortUpload(string id, ImageRevisionInput input, CancellationToken cancellationToken)
     {
@@ -101,7 +90,6 @@ public sealed class ImagesController(ImageManagementService imageService) : Admi
 
     [HttpPost("uploads/existing")]
     [AdminSuperAdmin]
-    [AdminPermission("images.upload")]
     [ProducesResponseType<Response<ImageUploadIntent>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RegisterExisting(ImageExistingRegistrationInput input, CancellationToken cancellationToken)
     {

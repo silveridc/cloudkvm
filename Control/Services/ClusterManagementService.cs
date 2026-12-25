@@ -614,6 +614,9 @@ public sealed class ClusterManagementService(
             "shutdown" => VirtualMachinePowerAction.Shutdown,
             "reboot" => VirtualMachinePowerAction.Reboot,
             "force-off" => VirtualMachinePowerAction.ForceOff,
+            "reset" => VirtualMachinePowerAction.Reset,
+            "pause" => VirtualMachinePowerAction.Pause,
+            "resume" => VirtualMachinePowerAction.Resume,
             _ => VirtualMachinePowerAction.Unspecified,
         };
         return powerAction != VirtualMachinePowerAction.Unspecified;

@@ -8,7 +8,7 @@ using System.Xml.Linq;
 
 namespace Cluster.Services;
 
-public sealed class VirshClient(
+public sealed partial class VirshClient(
     IOptions<Models.Options.LibvirtOptions> options,
     Func<string, IReadOnlyList<string>, CancellationToken, Task<string>>? commandRunner = null,
     IFullAdoptionStore? fullAdoptionStore = null,
@@ -116,12 +116,24 @@ public sealed class VirshClient(
             }
         }
 
+        if (action is VirshPowerAction.Start or VirshPowerAction.Reboot or VirshPowerAction.Reset or VirshPowerAction.Resume)
+        {
+            VirshDomainXml inactiveDefinition = await DumpXmlAsync(reference, inactive: true, cancellationToken);
+            if (VmTemplateMetadata.Read(inactiveDefinition.Xml, domain.Uuid).IsTemplate)
+            {
+                throw new InvalidOperationException("Template virtual machines cannot be started. Clone the template instead.");
+            }
+        }
+
         string command = action switch
         {
             VirshPowerAction.Start => "start",
             VirshPowerAction.Shutdown => "shutdown",
             VirshPowerAction.Reboot => "reboot",
             VirshPowerAction.ForceOff => "destroy",
+            VirshPowerAction.Reset => "reset",
+            VirshPowerAction.Pause => "suspend",
+            VirshPowerAction.Resume => "resume",
             _ => throw new ArgumentOutOfRangeException(nameof(action), action, null),
         };
 

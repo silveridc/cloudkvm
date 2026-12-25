@@ -140,36 +140,100 @@ public sealed class OperationCache(
         }
     }
 
-    // Update the idempotency snapshot only while its index still points to this operation.
+    // Fence writes by execution incarnation as well as the deterministic operation ID.
     public async Task SetAsync(ControlOperation operation, CancellationToken cancellationToken = default)
     {
-        OperationCacheEntry entry = OperationCacheEntry.From(operation);
+        await WriteAsync(operation, null, 0, cancellationToken);
+    }
+
+    internal Task<OperationStateChange> TransitionAsync(ControlOperation operation, OperationStatus expected, int ownerLease, CancellationToken cancellationToken = default)
+    {
+        return WriteAsync(operation, expected, ownerLease, cancellationToken);
+    }
+
+    private async Task<OperationStateChange> WriteAsync(ControlOperation operation, OperationStatus? expected, int ownerLease, CancellationToken cancellationToken)
+    {
+        OperationCacheEntry entry;
+        lock (operation)
+        {
+            entry = OperationCacheEntry.From(operation);
+        }
+
         string operationJson = JsonSerializer.Serialize(entry, _jsonOptions);
-        string reservationHash = CreateReservationHash(operation.Node.ToLowerInvariant(), operation.Type, operation.IdempotencyKey);
-        string indexKey = IdempotencyKey(reservationHash);
-        string operationKey = OperationKey(reservationHash);
+        string indexJson = JsonSerializer.Serialize(new IdempotencyCacheEntry(entry.Id, entry.Fingerprint, entry), _jsonOptions);
+        string indexKey = IdempotencyKey(entry.Id);
+        string operationKey = OperationKey(entry.Id);
+        cancellationToken.ThrowIfCancellationRequested();
         if (redis is not null)
         {
-            await redis.GetDatabase().ScriptEvaluateAsync(
-                "local current=redis.call('GET',KEYS[1]); if current then local item=cjson.decode(current); if item.operationId==ARGV[1] then redis.call('SET',KEYS[2],ARGV[2],'PX',ARGV[3]); redis.call('SET',KEYS[1],ARGV[4],'PX',ARGV[3]); return 1 end end; return 0",
-                [indexKey, operationKey],
-                [operation.Id, operationJson, ((long)_retention.TotalMilliseconds).ToString(), JsonSerializer.Serialize(new IdempotencyCacheEntry(operation.Id, operation.Fingerprint, entry), _jsonOptions)]);
-            await AddToIndexAsync(operation);
-            return;
-        }
-
-        await cache.SetStringAsync(operationKey, operationJson, CacheOptions(), cancellationToken);
-        string? cachedIndex = await cache.GetStringAsync(indexKey, cancellationToken);
-        if (cachedIndex is not null)
-        {
-            IdempotencyCacheEntry index = DeserializeIndex(cachedIndex);
-            if (string.Equals(index.OperationId, operation.Id, StringComparison.Ordinal))
+            // Lease checks and state changes must be one decision. Owner keys require non-cluster Redis.
+            RedisResult result = await redis.GetDatabase().ScriptEvaluateAsync(
+                """
+                local current=redis.call('GET',KEYS[2]);
+                local index=redis.call('GET',KEYS[1]);
+                if not current or not index then return {0,current or ''} end;
+                local old=cjson.decode(current);
+                local new=cjson.decode(ARGV[1]);
+                local reserved=cjson.decode(index);
+                if reserved.operationId~=new.id or old.ownerId~=new.ownerId or old.createdAt~=new.createdAt then return {0,current} end;
+                if old.status==tonumber(ARGV[5]) or (old.status==tonumber(ARGV[6]) and new.status~=old.status) then return {0,current} end;
+                if ARGV[4]~='' and old.status~=tonumber(ARGV[4]) then return {0,current} end;
+                local mode=tonumber(ARGV[7]);
+                if mode~=0 then
+                    local alive=redis.call('EXISTS',KEYS[3]);
+                    if (mode==1 and alive==0) or (mode==-1 and alive==1) then return {0,current} end;
+                end;
+                redis.call('SET',KEYS[2],ARGV[1],'PX',ARGV[3]);
+                redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3]);
+                return {1,ARGV[1]}
+                """,
+                [indexKey, operationKey, OwnerKey(entry.OwnerId)],
+                [operationJson, indexJson, (long)_retention.TotalMilliseconds,
+                    expected is null ? string.Empty : ((int)expected.Value).ToString(CultureInfo.InvariantCulture),
+                    (int)OperationStatus.Cancelled, (int)OperationStatus.Aborted, ownerLease]);
+            RedisResult[] values = (RedisResult[])result!;
+            string current = (string)values[1]!;
+            if ((long)values[0] == 1)
             {
-                await cache.SetStringAsync(indexKey, JsonSerializer.Serialize(index with { Operation = entry }, _jsonOptions), CacheOptions(), cancellationToken);
+                await AddToIndexAsync(operation);
             }
+
+            return new OperationStateChange((long)values[0] == 1, current.Length == 0 ? null : JsonSerializer.Deserialize<OperationCacheEntry>(current, _jsonOptions)!.ToOperation());
         }
 
-        await AddToIndexAsync(operation);
+        await _localLock.WaitAsync(cancellationToken);
+        try
+        {
+            ControlOperation? current = await GetAsync(entry.Id, cancellationToken);
+            string? index = await cache.GetStringAsync(indexKey, cancellationToken);
+            if (current is null || index is null || DeserializeIndex(index).OperationId != entry.Id
+                || current.OwnerId != entry.OwnerId || current.CreatedAt != entry.CreatedAt
+                || current.Status == OperationStatus.Cancelled
+                || (current.Status == OperationStatus.Aborted && entry.Status != OperationStatus.Aborted)
+                || (expected is not null && current.Status != expected))
+            {
+                return new OperationStateChange(false, current);
+            }
+
+            // No cancellation between these two in-memory writes while the singleton lock is held.
+            await cache.SetStringAsync(operationKey, operationJson, CacheOptions(), CancellationToken.None);
+            await cache.SetStringAsync(indexKey, indexJson, CacheOptions(), CancellationToken.None);
+            return new OperationStateChange(true, entry.ToOperation());
+        }
+        finally
+        {
+            _localLock.Release();
+        }
+    }
+
+    internal bool Owns(ControlOperation operation)
+    {
+        return operation.OwnerId == instance.Id;
+    }
+
+    internal async Task<bool> HasOwnerLeaseAsync(string ownerId)
+    {
+        return redis is null || await redis.GetDatabase().KeyExistsAsync(OwnerKey(ownerId));
     }
 
     // Newest first with an exclusive before cursor; remove expired records from the index.
@@ -459,7 +523,13 @@ public sealed class OperationCache(
             json = await cache.GetStringAsync(OperationKey(id), cancellationToken);
         }
 
-        return json is null ? null : JsonSerializer.Deserialize<OperationCacheEntry>(json, _jsonOptions)?.ToOperation();
+        ControlOperation? operation = json is null ? null : JsonSerializer.Deserialize<OperationCacheEntry>(json, _jsonOptions)?.ToOperation();
+        if (operation?.CompletedAt is not null)
+        {
+            operation.Completion.TrySetResult();
+        }
+
+        return operation;
     }
 
     // Local ownership is always alive; without Redis, remote ownership cannot be checked and is treated as alive.
@@ -495,17 +565,27 @@ public sealed class OperationCache(
         string operationKey = OperationKey(reservationHash);
         if (redis is not null)
         {
-            await redis.GetDatabase().ScriptEvaluateAsync(
-                "local current=redis.call('GET',KEYS[1]); if current then local item=cjson.decode(current); if item.operationId==ARGV[1] then redis.call('DEL',KEYS[1]); redis.call('DEL',KEYS[2]); return 1 end end; return 0",
+            RedisResult result = await redis.GetDatabase().ScriptEvaluateAsync(
+                "local current=redis.call('GET',KEYS[1]); if current then local item=cjson.decode(current); local old=item.operation; local expected=cjson.decode(ARGV[2]); if item.operationId==ARGV[1] and old.ownerId==expected.ownerId and old.createdAt==expected.createdAt and old.status~=tonumber(ARGV[3]) then redis.call('DEL',KEYS[1]); redis.call('DEL',KEYS[2]); return 1 end end; return 0",
                 [indexKey, operationKey],
-                [operation.Id]);
-            await RemoveFromIndexAsync(operation);
+                [operation.Id, JsonSerializer.Serialize(OperationCacheEntry.From(operation), _jsonOptions), (int)OperationStatus.Cancelled]);
+            if ((long)result == 1)
+            {
+                await RemoveFromIndexAsync(operation);
+            }
+
             return;
         }
 
         await _localLock.WaitAsync(cancellationToken);
         try
         {
+            ControlOperation? current = await GetAsync(operation.Id, cancellationToken);
+            if (current is null || current.OwnerId != operation.OwnerId || current.CreatedAt != operation.CreatedAt || current.Status == OperationStatus.Cancelled)
+            {
+                return;
+            }
+
             await cache.RemoveAsync(indexKey, cancellationToken);
             await cache.RemoveAsync(operationKey, cancellationToken);
             await RemoveFromIndexAsync(operation);

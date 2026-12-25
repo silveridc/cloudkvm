@@ -162,6 +162,7 @@ export interface ImageWrite {
 }
 
 export interface AdminUserWrite {
+    userName?: string;
     displayName: string;
     password?: string;
     role: AdminRole;

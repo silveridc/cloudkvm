@@ -29,7 +29,7 @@ public abstract class AdminControllerBase : ControllerBase
         return Request?.Headers["Idempotency-Key"].ToString();
     }
 
-    protected string ApiVersionPrefix()
+    private string ApiVersionPrefix()
     {
         ApiVersion? version = null;
         if (HttpContext?.RequestServices is not null)
@@ -65,30 +65,18 @@ public abstract class AdminControllerBase : ControllerBase
 
         if (result.Operation is not null)
         {
-            return AcceptedOperation(result.Operation, result.ProvisioningIntentId);
+            return _acceptedOperation(result.Operation, result.ProvisioningIntentId);
         }
 
-        return Success(result.Data!);
+        return ApiResponse.Success(result.Data!);
     }
 
-    protected IActionResult FromResult(AdminServiceResult result)
+    protected static IActionResult FromResult(AdminServiceResult result)
     {
-        return result.IsSuccess ? Success() : result.ErrorResult!;
+        return result.IsSuccess ? ApiResponse.Success() : result.ErrorResult!;
     }
 
-    protected void WriteVncCookie(VncTicketCreation ticket)
-    {
-        Response.Cookies.Append("kvm-console-ticket", ticket.Token, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = true,
-            SameSite = SameSiteMode.Strict,
-            Expires = ticket.ExpiresAt,
-            Path = "/api/v1/consoles",
-        });
-    }
-
-    protected JsonResult AcceptedOperation(ControlOperation operation, string? provisioningIntentId = null)
+    private JsonResult _acceptedOperation(ControlOperation operation, string? provisioningIntentId = null)
     {
         if (Response is not null)
         {
@@ -118,15 +106,5 @@ public abstract class AdminControllerBase : ControllerBase
                 },
                 StatusCodes.Status202Accepted);
         }
-    }
-
-    protected static JsonResult Success<T>(T data, int httpStatusCode = StatusCodes.Status200OK)
-    {
-        return ApiResponse.Success(Resources.Localization.API.success_message, data, httpStatusCode);
-    }
-
-    protected static JsonResult Success(int httpStatusCode = StatusCodes.Status200OK)
-    {
-        return ApiResponse.Success(Resources.Localization.API.success_message, httpStatusCode);
     }
 }

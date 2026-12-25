@@ -26,9 +26,9 @@ public sealed class VirtualMachineProvisioner(
     private static readonly Regex _userNamePattern = new("^[a-z_][a-z0-9_-]{0,31}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex _sshKeyPattern = new("^(ssh-(ed25519|rsa)|ecdsa-sha2-[A-Za-z0-9-]+) [A-Za-z0-9+/=]+(?: [^\\r\\n]*)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex _searchDomainPattern = new("^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)*[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static readonly SemaphoreSlim _provisionLock = new(1, 1);
     private const int _commandTimeoutSeconds = 120;
-    private const string _managedMarkerFileName = ".managed-by-kvmcontrol";
+    internal const string ManagedMarkerFileName = ".managed-by-kvmcontrol";
+    internal static readonly SemaphoreSlim ProvisionLock = new(1, 1);
 
     // Per-VM and global provisioning locks protect creation; rollback matches the domain UUID.
     public async Task<VirshVirtualMachine> CreateAsync(VirtualMachineProvisionRequest request, CancellationToken cancellationToken)
@@ -55,14 +55,14 @@ public sealed class VirtualMachineProvisioner(
             throw new InvalidOperationException("A tracked virtual machine name requires a durable creation identity.");
         }
 
-        await _provisionLock.WaitAsync(cancellationToken);
+        await ProvisionLock.WaitAsync(cancellationToken);
         try
         {
             return await CreateLockedAsync(request, cancellationToken);
         }
         finally
         {
-            _provisionLock.Release();
+            ProvisionLock.Release();
         }
     }
 
@@ -101,7 +101,7 @@ public sealed class VirtualMachineProvisioner(
 
         Directory.CreateDirectory(virtualMachineDirectory);
         bool ownsDirectory = true;
-        string markerPath = Path.Combine(virtualMachineDirectory, _managedMarkerFileName);
+        string markerPath = Path.Combine(virtualMachineDirectory, ManagedMarkerFileName);
         bool ownsMarker = false;
         bool definitionAttempted = false;
         try
@@ -161,6 +161,11 @@ public sealed class VirtualMachineProvisioner(
             bool domainRemoved = false;
             try
             {
+                if (definitionAttempted && await virshClient.DomainExistsAsync(domainUuid, cleanupTimeout.Token))
+                {
+                    VmOperationsPolicy.RequireDeletionAllowed((await virshClient.DumpXmlAsync(domainUuid, inactive: true, cleanupTimeout.Token)).Xml, request.Name, domainUuid);
+                }
+
                 domainRemoved = !definitionAttempted || await virshClient.UndefineIfUuidMatchesAsync(request.Name, domainUuid, cleanupTimeout.Token);
                 domainRemoved = domainRemoved
                     && !await virshClient.DomainExistsAsync(request.Name, cleanupTimeout.Token)
@@ -230,6 +235,13 @@ public sealed class VirtualMachineProvisioner(
             throw new InvalidOperationException("The virtual machine UUID does not match the expected domain.");
         }
 
+        // All native, adopted and receipt/lifecycle paths hold the name lock here. Force never bypasses policy.
+        if (rawDomain is not null)
+        {
+            VirshDomainXml deletionDefinition = await virshClient.DumpXmlAsync(rawDomain.Uuid, inactive: true, cancellationToken);
+            VmOperationsPolicy.RequireDeletionAllowed(deletionDefinition.Xml, name, rawDomain.Uuid);
+        }
+
         if (expectedUuid is not null && rawDomain is null
             && (await virshClient.DomainExistsAsync(expectedUuid, cancellationToken) || await virshClient.GetDomainAsync(expectedUuid, cancellationToken) is not null))
         {
@@ -277,6 +289,11 @@ public sealed class VirtualMachineProvisioner(
             }
 
             throw new InvalidOperationException("The adopted domain is absent. Its manifest is retained and storage cleanup requires reconciliation.");
+        }
+
+        if (rawDomain is null && deleteStorage && Directory.Exists(Path.Combine(Path.GetFullPath(options.Value.VirtualMachineDirectory), name)))
+        {
+            throw new InvalidOperationException("The inactive VM policy is unavailable; remaining storage is preserved.");
         }
 
         if (domainExists && await virshClient.GetOwnershipAsync(name, cancellationToken) == VirtualMachineOwnership.AdoptedFull)
@@ -438,7 +455,7 @@ public sealed class VirtualMachineProvisioner(
                 throw new InvalidOperationException("Symbolic-link virtual machine storage is not allowed.");
             }
 
-            string markerPath = Path.Combine(virtualMachineDirectory, _managedMarkerFileName);
+            string markerPath = Path.Combine(virtualMachineDirectory, ManagedMarkerFileName);
             if (!File.Exists(markerPath))
             {
                 return;
@@ -455,7 +472,7 @@ public sealed class VirtualMachineProvisioner(
         }
     }
 
-    private static void CreateCloudInitImage(string path, VirtualMachineProvisionRequest request)
+    internal static void CreateCloudInitImage(string path, VirtualMachineProvisionRequest request)
     {
         string userData = CreateUserData(request);
         string networkConfig = CreateNetworkConfig(request);
@@ -499,7 +516,7 @@ public sealed class VirtualMachineProvisioner(
         return builder.ToString();
     }
 
-    private static string CreateNetworkConfig(VirtualMachineProvisionRequest request)
+    internal static string CreateNetworkConfig(VirtualMachineProvisionRequest request)
     {
         CloudInitConfiguration cloudInit = request.CloudInit;
         StringBuilder builder = new("version: 2\nethernets:\n");
@@ -689,7 +706,7 @@ public sealed class VirtualMachineProvisioner(
         writer.WriteEndElement();
     }
 
-    private static string ResolveBaseImage(string baseImageDirectory, string baseImage)
+    internal static string ResolveBaseImage(string baseImageDirectory, string baseImage)
     {
         if (!_namePattern.IsMatch(baseImage) || !baseImage.EndsWith(".qcow2", StringComparison.OrdinalIgnoreCase))
         {
@@ -752,7 +769,7 @@ public sealed class VirtualMachineProvisioner(
         }
     }
 
-    private static void SetFilePermissions(string path)
+    internal static void SetFilePermissions(string path)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -811,7 +828,7 @@ public sealed class VirtualMachineProvisioner(
         }
     }
 
-    private static bool HasCreationMetadata(string xml)
+    internal static bool HasCreationMetadata(string xml)
     {
         return XDocument.Parse(xml).Root?.Element("metadata")?.Elements().Any(element => element.Name.NamespaceName == "urn:kvmcontrol:creation") == true;
     }
@@ -898,7 +915,7 @@ public sealed class VirtualMachineProvisioner(
         }
     }
 
-    private static void ValidateRequest(VirtualMachineProvisionRequest request)
+    internal static void ValidateRequest(VirtualMachineProvisionRequest request)
     {
         if (!_namePattern.IsMatch(request.Name))
         {
@@ -941,7 +958,7 @@ public sealed class VirtualMachineProvisioner(
         ParseSearchDomains(request.CloudInit.SearchDomain);
     }
 
-    private static async Task RunAsync(string fileName, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    internal static async Task RunAsync(string fileName, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         ProcessStartInfo startInfo = new(fileName)
         {

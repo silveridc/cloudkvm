@@ -33,4 +33,7 @@ public sealed class ProvisioningOptions
 
     // Allowed Open vSwitch bridges need libvirt's Open vSwitch virtualport metadata.
     public string[] OpenVSwitchBridges { get; init; } = [];
+
+    // Optional read-only rescue ISO path used when entering rescue mode.
+    public string? RescueIsoPath { get; init; }
 }

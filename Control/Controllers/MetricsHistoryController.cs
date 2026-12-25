@@ -1,4 +1,3 @@
-using Control.Security;
 using Control.Services;
 
 namespace Control.Controllers;
@@ -9,7 +8,6 @@ namespace Control.Controllers;
 public sealed class MetricsHistoryController(MetricsHistoryService metricsService) : AdminControllerBase
 {
     [HttpGet("{node}/vms/{name}/metrics/history")]
-    [AdminPermission("vm.read")]
     [ProducesResponseType<Response<MetricsHistoryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetHistory(string node, string name, [FromQuery] string? uuid, [FromQuery] int hours, CancellationToken cancellationToken)
     {

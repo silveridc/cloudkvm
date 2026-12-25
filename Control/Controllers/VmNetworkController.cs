@@ -1,4 +1,3 @@
-using Control.Security;
 using Control.Services;
 
 namespace Control.Controllers;
@@ -9,7 +8,6 @@ namespace Control.Controllers;
 public sealed class VmNetworkController(VmNetworkService vmNetworkService) : AdminControllerBase
 {
     [HttpGet("{node}/vms/{name}/network")]
-    [AdminPermission("vm.read")]
     [ProducesResponseType<Response<VmNetworkResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string node, string name, [FromQuery] string? uuid, CancellationToken cancellationToken)
     {

@@ -104,7 +104,7 @@ public sealed record AdminActor(string Id, string UserName, string DisplayName, 
 
 public sealed record AdminPermissionDescriptor(string Name, string DisplayName, string Description, string Scope);
 
-public static class AdminPermissions
+public static partial class AdminPermissions
 {
     private static readonly IReadOnlyList<AdminPermissionDescriptor> _catalog = Array.AsReadOnly<AdminPermissionDescriptor>(
     [
@@ -121,6 +121,9 @@ public static class AdminPermissions
         new("vm.metadata.write", "Edit virtual machine metadata", "Change display names and notes without changing the host.", "node"),
         new("vm.console", "Open consoles", "Create a virtual machine console session.", "node"),
         new("vm.adopt", "Adopt virtual machines", "Discover, preflight and explicitly adopt existing virtual machines.", "node"),
+        new("vm.credentials", "Reset VM credentials", "Reset guest password or SSH keys via guest agent.", "node"),
+        new("vm.rescue", "Manage VM rescue mode", "Enter or exit rescue ISO mode for managed virtual machines.", "node"),
+        new("vm.reinstall", "Reinstall virtual machines", "Rebuild system disk and cloud-init seed while preserving identity and network.", "node"),
         new("vm.write", "Legacy virtual machine writes", "Fixed alias for create, power, delete, configure and resize only.", "node"),
         new("network.bridge.create", "Create bridges", "Create managed bridges.", "node"),
         new("network.bridge.delete", "Delete bridges", "Delete managed bridges.", "node"),

@@ -15,7 +15,7 @@ public static class Program
         const string applicationVersion = "kvm-cluster@v1.0.0-rc1";
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
         IServiceCollection services = builder.Services;
-        builder.WebHost.ConfigureKestrel(options => options.ConfigureEndpointDefaults(endpointOptions => endpointOptions.Protocols = HttpProtocols.Http2));
+        builder.WebHost.ConfigureKestrel(options => options.ConfigureEndpointDefaults(endpointOptions => endpointOptions.Protocols = HttpProtocols.Http1AndHttp2));
         builder.WebHost.UseSentry(options =>
         {
             options.Release = applicationVersion;
@@ -43,6 +43,8 @@ public static class Program
         services
             .AddOptions<NetworkOptions>()
             .BindConfiguration(NetworkOptions.SectionName);
+        services.AddOptions<VmOperationsBootOptions>()
+            .BindConfiguration(VmOperationsBootOptions.SectionName);
         services
             .AddOptions<ImageTransferOptions>()
             .BindConfiguration(ImageTransferOptions.SectionName)
@@ -64,13 +66,31 @@ public static class Program
             .AddSingleton<FullAdoptionStore>()
             .AddSingleton<IFullAdoptionStore>(provider => provider.GetRequiredService<FullAdoptionStore>())
             .AddSingleton<NodeInventoryService>()
-            .AddSingleton<IVirshClient, VirshClient>()
+            .AddSingleton<VirshClient>()
+            .AddSingleton<IVirshClient>(provider => provider.GetRequiredService<VirshClient>())
+            .AddSingleton<IVmOperationsCommands>(provider => provider.GetRequiredService<VirshClient>())
+            .AddSingleton<IVmResourceLimitCommands>(provider => provider.GetRequiredService<VirshClient>())
+            .AddSingleton<VmOperationsService>()
+            .AddSingleton<IVmBootFence, VmOperationsBootFence>()
+            .AddSingleton<IVmHostBootSource, VmOperationsHostBootSource>()
+            .AddHostedService<VmOperationsBootService>()
+            .AddSingleton<VmResourceLimitService>()
+            .AddSingleton<HostDiagnosticsService>()
+            .AddSingleton<GuestCredentialsService>()
+            .AddSingleton<RescueModeService>()
+            .AddSingleton<VirtualMachineLifecycleService>()
+            .AddSingleton<VirtualMachineTemplateService>()
             .AddSingleton<IHostNetworkClient, HostNetworkClient>()
             .AddSingleton<IVirtualMachineLockManager, VirtualMachineLockManager>()
             .AddSingleton<VirtualMachineProvisioner>()
             .AddSingleton<IVirtualMachineProvisioner>(provider => provider.GetRequiredService<VirtualMachineProvisioner>())
             .AddSingleton<IVirtualMachineConfigurationManager, VirtualMachineConfigurationManager>()
             .AddSingleton<VirtualMachineAdoptionService>()
+            .AddSingleton<WebsockifyTokenStore>()
+            .AddSingleton<IWebsockifyProcessRunner, WebsockifyProcessRunner>()
+            .AddSingleton<WebsockifyDaemon>()
+            .AddSingleton<IWebsockifyDaemon>(provider => provider.GetRequiredService<WebsockifyDaemon>())
+            .AddHostedService(provider => provider.GetRequiredService<WebsockifyDaemon>())
             .AddSingleton<IVncConsoleService, VncConsoleService>()
             .AddSingleton<INodeMetricsCollector, NodeMetricsCollector>()
             .AddHostedService<VncConsoleCleanupService>()
@@ -84,6 +104,7 @@ public static class Program
                 options.Interceptors.Add<ClusterExecutionInterceptor>();
             });
         services.AddOpenApi();
+        services.AddHttpForwarder();
 
         WebApplication app = builder.Build();
         await app.Services.GetRequiredService<AgentIdentityStore>().InitializeAsync(app.Lifetime.ApplicationStopping);
@@ -92,6 +113,8 @@ public static class Program
         await app.Services.GetRequiredService<ClusterDatabase>().InitializeAsync(app.Lifetime.ApplicationStopping);
         await app.Services.GetRequiredService<FullAdoptionStore>().InitializeAsync(app.Lifetime.ApplicationStopping);
         app.MapOpenApi("/doc/get");
+        app.UseWebSockets();
+        app.MapGet("/consoles", (HttpContext context, IVncConsoleService consoles) => consoles.ProxyAsync(context));
         app.MapGroup("/rpc").MapGrpcService<ClusterAgentService>();
         app.MapGet("/rpc", () => Results.Ok(new { service = "KvmControl Cluster", protocol = "gRPC" }));
 

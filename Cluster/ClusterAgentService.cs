@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace Cluster;
 
-public sealed partial class ClusterAgentService(IVirshClient virshClient, IHostNetworkClient hostNetworkClient, IVirtualMachineProvisioner virtualMachineProvisioner, IVirtualMachineConfigurationManager virtualMachineConfigurationManager, IVncConsoleService vncConsoleService, INodeMetricsCollector nodeMetricsCollector, NodeInventoryService nodeInventoryService, VirtualMachineAdoptionService adoptionService, ILogger<ClusterAgentService> logger, AgentIdentityStore? agentIdentity = null, ProvisioningLifecycleService? provisioningLifecycle = null, ImageTransferService? imageTransfer = null, IOptions<Models.Options.LibvirtOptions>? networkLibvirt = null) : Kvm.Protos.ClusterAgent.ClusterAgentBase
+public sealed partial class ClusterAgentService(IVirshClient virshClient, IHostNetworkClient hostNetworkClient, IVirtualMachineProvisioner virtualMachineProvisioner, IVirtualMachineConfigurationManager virtualMachineConfigurationManager, IVncConsoleService vncConsoleService, INodeMetricsCollector nodeMetricsCollector, NodeInventoryService nodeInventoryService, VirtualMachineAdoptionService adoptionService, ILogger<ClusterAgentService> logger, AgentIdentityStore? agentIdentity = null, ProvisioningLifecycleService? provisioningLifecycle = null, ImageTransferService? imageTransfer = null, IOptions<Models.Options.LibvirtOptions>? networkLibvirt = null, VmOperationsService? vmOperations = null, VmResourceLimitService? vmResourceLimits = null, HostDiagnosticsService? hostDiagnostics = null, GuestCredentialsService? guestCredentials = null, RescueModeService? rescueMode = null, VirtualMachineLifecycleService? vmLifecycle = null, VirtualMachineTemplateService? vmTemplates = null) : Kvm.Protos.ClusterAgent.ClusterAgentBase
 {
     public override async Task<HostStatusReply> GetHostStatus(HostStatusRequest request, ServerCallContext context)
     {
@@ -61,6 +61,9 @@ public sealed partial class ClusterAgentService(IVirshClient virshClient, IHostN
             VirtualMachinePowerAction.Shutdown => VirshPowerAction.Shutdown,
             VirtualMachinePowerAction.Reboot => VirshPowerAction.Reboot,
             VirtualMachinePowerAction.ForceOff => VirshPowerAction.ForceOff,
+            VirtualMachinePowerAction.Reset => VirshPowerAction.Reset,
+            VirtualMachinePowerAction.Pause => VirshPowerAction.Pause,
+            VirtualMachinePowerAction.Resume => VirshPowerAction.Resume,
             _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "A supported power action is required.")),
         };
         VirshVirtualMachine virtualMachine = await virshClient.ChangePowerStateAsync(request.Name, action, context.CancellationToken);
@@ -359,11 +362,6 @@ public sealed partial class ClusterAgentService(IVirshClient virshClient, IHostN
             logger.LogWarning(exception, "Cluster operation precondition failed.");
             throw new RpcException(new Status(StatusCode.FailedPrecondition, "The cluster resource is not in the required state."));
         }
-    }
-
-    public override Task ProxyVnc(IAsyncStreamReader<VncProxyFrame> requestStream, IServerStreamWriter<VncProxyFrame> responseStream, ServerCallContext context)
-    {
-        return vncConsoleService.ProxyAsync(requestStream, responseStream, context.CancellationToken);
     }
 
     public override async Task<NodeMetricsReply> GetNodeMetrics(NodeMetricsRequest request, ServerCallContext context)

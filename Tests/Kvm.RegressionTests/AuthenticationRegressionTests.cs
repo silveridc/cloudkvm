@@ -266,7 +266,7 @@ public static class AuthenticationRegressionTests
             .GetTypes()
             .Where(type => type.IsClass && !type.IsAbstract && type.IsSubclassOf(typeof(AdminControllerBase)))
             .ToArray();
-        Assert(adminControllers.Length == 12, "Expected all 12 Admin controllers to inherit AdminControllerBase.");
+        Assert(adminControllers.Length == 16, "Expected all 16 Admin controllers to inherit AdminControllerBase.");
         foreach (Type controller in adminControllers)
         {
             Assert(controller.GetCustomAttribute<AreaAttribute>(true) is null, $"{controller.Name} must not declare [Area].");
@@ -294,11 +294,13 @@ public static class AuthenticationRegressionTests
                 options.GroupNameFormat = "'v'VVV";
                 options.SubstituteApiVersionInUrl = true;
             });
-        routeServices.AddControllers().AddApplicationPart(typeof(AdminControllerBase).Assembly);
+        routeServices.AddControllers(options => options.Conventions.Add(new AdminEndpointPermissionConvention()))
+            .AddApplicationPart(typeof(AdminControllerBase).Assembly);
 
-        using ServiceProvider routeProvider = routeServices.BuildServiceProvider();
-        IApiVersionDescriptionProvider versionProvider = routeProvider.GetRequiredService<IApiVersionDescriptionProvider>();
-        Assert(versionProvider.ApiVersionDescriptions.Any(description => description.GroupName == "v1"), "ApiExplorer must expose v1 version description.");
+        using WebApplication routeApp = routeBuilder.Build();
+        IServiceProvider routeProvider = routeApp.Services;
+        IReadOnlyList<ApiVersionDescription> versionDescriptions = routeApp.DescribeApiVersions();
+        Assert(versionDescriptions.Any(description => description.GroupName == "v1"), "ApiExplorer must expose v1 version description.");
 
         IApiDescriptionGroupCollectionProvider apiExplorer = routeProvider.GetRequiredService<IApiDescriptionGroupCollectionProvider>();
         ApiDescriptionGroup? v1Group = apiExplorer.ApiDescriptionGroups.Items.SingleOrDefault(group => group.GroupName == "v1");
@@ -321,7 +323,12 @@ public static class AuthenticationRegressionTests
             "api/v1/admin/resources/nodes/{id}/agentbinding",
             "api/v1/admin/clusters",
             "api/v1/admin/clusters/{node}/operations",
+            "api/v1/admin/clusters/{node}/operations/{id}/cancel",
+            "api/v1/admin/clusters/{node}/diagnostics",
             "api/v1/admin/clusters/{node}/vms",
+            "api/v1/admin/clusters/{node}/vms/power/batch",
+            "api/v1/admin/clusters/{node}/vms/{name}/policy",
+            "api/v1/admin/clusters/{node}/vms/{name}/limits",
             "api/v1/admin/clusters/{node}/vms/{name}/disk",
             "api/v1/admin/clusters/{node}/vms/{name}/consoles",
             "api/v1/admin/clusters/{node}/adoptions/candidates",

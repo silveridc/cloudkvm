@@ -12,4 +12,7 @@ public enum OperationStatus
 
     // Marked by a reader when the owning instance's heartbeat is lost.
     Aborted,
+
+    // Cancelled before a worker atomically claimed execution.
+    Cancelled,
 }

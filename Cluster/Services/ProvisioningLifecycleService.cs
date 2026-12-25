@@ -259,6 +259,7 @@ public sealed class ProvisioningLifecycleService(
 
         VirshDomainXml definition = await virshClient.DumpXmlAsync(receipt.Uuid, inactive: true, cancellationToken);
         VirtualMachineProvisioner.RequireCreationMetadata(definition.Xml, receipt);
+        VmOperationsPolicy.RequireDeletionAllowed(definition.Xml, receipt.Name, receipt.Uuid);
         VirtualMachineOwnership ownership = VirtualMachineOwnershipPolicy.GetOwnership(definition.Xml);
         if (ownership is not (VirtualMachineOwnership.Full or VirtualMachineOwnership.AdoptedFull)
             || await virshClient.GetOwnershipAsync(receipt.Uuid, cancellationToken) != ownership

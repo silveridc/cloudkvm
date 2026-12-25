@@ -79,7 +79,7 @@ public sealed class FullAdoptionStore(ClusterDatabaseClient database) : IFullAdo
 
     public async Task SetStatusAsync(string uuid, string adoptionId, string expectedStatus, string status, CancellationToken cancellationToken)
     {
-        if ((expectedStatus, status) is not (("prepared", "active") or ("active", "deleting") or ("deleting", "deleted")))
+        if ((expectedStatus, status) is not (("prepared", "active") or ("active", "deleting") or ("deleting", "deleted") or ("active", "recycled") or ("recycled", "active") or ("recycled", "deleting")))
         {
             throw new InvalidOperationException("The full adoption lifecycle transition is invalid.");
         }

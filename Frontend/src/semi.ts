@@ -10,6 +10,8 @@ export { default as Select } from '@douyinfe/semi-ui/lib/es/select';
 export { default as SideSheet } from '@douyinfe/semi-ui/lib/es/sideSheet';
 export { default as Spin } from '@douyinfe/semi-ui/lib/es/spin';
 export { default as Table } from '@douyinfe/semi-ui/lib/es/table';
+export { default as Tabs } from '@douyinfe/semi-ui/lib/es/tabs';
+export { default as TabPane } from '@douyinfe/semi-ui/lib/es/tabs/TabPane';
 export { default as Tag } from '@douyinfe/semi-ui/lib/es/tag';
 export { default as TextArea } from '@douyinfe/semi-ui/lib/es/input/textarea';
 export { default as Toast } from '@douyinfe/semi-ui/lib/es/toast';

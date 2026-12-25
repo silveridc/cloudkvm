@@ -290,7 +290,7 @@ dotnet_diagnostic.SA1201.severity = none
 dotnet_diagnostic.SA1202.severity = none
 dotnet_diagnostic.SA1203.severity = none
 dotnet_diagnostic.SA1204.severity = none
-
+dotnet_diagnostic.SA1300.severity = none
 # obj/bin 下的生成代码不参与命名与风格检查。
 [obj/**]
 generated_code = true

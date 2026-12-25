@@ -61,11 +61,20 @@ namespace Control.Resources.Localization {
         }
         
         /// <summary>
-        ///   查找类似 Management API authentication failed 的本地化字符串。
+        ///   Your sign-in session is invalid or expired. Please sign in again.
         /// </summary>
         internal static string admin_authentication_failed {
             get {
                 return ResourceManager.GetString("admin_authentication_failed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Incorrect username or password.
+        /// </summary>
+        internal static string invalid_login_credentials {
+            get {
+                return ResourceManager.GetString("invalid_login_credentials", resourceCulture);
             }
         }
         

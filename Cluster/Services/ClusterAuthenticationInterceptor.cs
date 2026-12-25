@@ -1,7 +1,5 @@
 using Grpc.Core;
 using Grpc.Core.Interceptors;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Cluster.Services;
 
@@ -49,28 +47,9 @@ public sealed class ClusterAuthenticationInterceptor(IOptions<Models.Options.Rpc
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Cluster RPC authentication failed."));
         }
 
-        string headerValue = entries[0].Value;
-        if (!headerValue.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        if (!ClusterRpcAuthentication.IsAuthorized(token, entries[0].Value))
         {
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Cluster RPC authentication failed."));
         }
-
-        string suppliedToken = headerValue[7..];
-        if (string.IsNullOrWhiteSpace(suppliedToken) || !FixedTimeEquals(token, suppliedToken))
-        {
-            throw new RpcException(new Status(StatusCode.Unauthenticated, "Cluster RPC authentication failed."));
-        }
-    }
-
-    private static bool FixedTimeEquals(string expected, string? actual)
-    {
-        if (actual is null)
-        {
-            return false;
-        }
-
-        byte[] expectedBytes = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
-        byte[] actualBytes = SHA256.HashData(Encoding.UTF8.GetBytes(actual));
-        return CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
     }
 }

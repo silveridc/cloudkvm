@@ -9,6 +9,8 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
+using System.Collections.Concurrent;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -46,6 +48,34 @@ public static class OperationPageRegressionTests
         string backend = redis is null ? "memory" : "Redis";
         try
         {
+            async Task SeedRecordAsync(ControlOperation operation)
+            {
+                // Production SetAsync fences immutable execution identities. Cursor fault injection writes only this isolated fixture.
+                JsonSerializerOptions json = new(JsonSerializerDefaults.Web);
+                OperationCacheEntry entry = OperationCacheEntry.From(operation);
+                string operationJson = JsonSerializer.Serialize(entry, json);
+                string indexJson = JsonSerializer.Serialize(new IdempotencyCacheEntry(operation.Id, operation.Fingerprint, entry), json);
+                string operationKey = $"{prefix}:operation:{{{operation.Id}}}";
+                string idempotencyKey = $"{prefix}:idempotency:{{{operation.Id}}}";
+                if (redis is not null)
+                {
+                    IDatabase database = redis.GetDatabase();
+                    await database.StringSetAsync(operationKey, operationJson, TimeSpan.FromMinutes(10));
+                    await database.StringSetAsync(idempotencyKey, indexJson, TimeSpan.FromMinutes(10));
+                    string nodeHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(operation.Node))).ToLowerInvariant();
+                    await database.SortedSetAddAsync($"{prefix}:operation-index:{nodeHash}", operation.Id, operation.CreatedAt.ToUnixTimeMilliseconds());
+                }
+                else
+                {
+                    DistributedCacheEntryOptions expiry = new() { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10) };
+                    await memory.SetStringAsync(operationKey, operationJson, expiry);
+                    await memory.SetStringAsync(idempotencyKey, indexJson, expiry);
+                    FieldInfo field = typeof(OperationCache).GetField("_localOperationsByNode", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    ConcurrentDictionary<string, ConcurrentDictionary<string, DateTimeOffset>> indexes = (ConcurrentDictionary<string, ConcurrentDictionary<string, DateTimeOffset>>)field.GetValue(cache)!;
+                    indexes[operation.Node][operation.Id] = operation.CreatedAt;
+                }
+            }
+
             async Task<ControlOperation> SeedAsync(string node, string key, DateTimeOffset at, string target = "node-a/vm-a", OperationStatus status = OperationStatus.Succeeded, string? owner = null)
             {
                 nodes.Add(node);
@@ -57,7 +87,7 @@ public static class OperationPageRegressionTests
                     StartedAt = status == OperationStatus.Queued ? null : at.AddSeconds(1),
                     CompletedAt = status is OperationStatus.Queued or OperationStatus.Running ? null : at.AddSeconds(2),
                 };
-                await cache.SetAsync(operation);
+                await SeedRecordAsync(operation);
                 owned.Add(operation);
                 return operation;
             }
@@ -127,7 +157,8 @@ public static class OperationPageRegressionTests
                 Status = changed.Status,
                 CompletedAt = changed.CompletedAt,
             };
-            await cache.SetAsync(rescored);
+            await SeedRecordAsync(rescored);
+            owned[owned.IndexOf(changed)] = rescored;
             await ExpectPageErrorAsync(() => cache.ListPageAsync("node-a", new() { Limit = 2, Cursor = changedAnchor.NextCursor }), 409);
             Console.WriteLine($"PASS operations {backend}: context, tied scores, opaque query-bound cursors, exact filters, insertion and changed/missing anchors");
 

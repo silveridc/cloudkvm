@@ -1,18 +1,25 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconDelete, IconPlus, IconSetting } from '@douyinfe/semi-icons';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table/interface';
 import { ApiError, errorMessage, hasPermission } from '../api';
 import { summarizeAudit } from '../audit-summary';
 import type { ApiClient } from '../api';
-import { ActionDialog, EmptyPanel, ErrorNotice, Field, LoadingPanel, RefreshButton, SectionHeading } from '../components';
+import { EmptyPanel, ErrorNotice, Field, LoadingPanel, RefreshButton, SectionHeading } from '../components';
 import { formatDate, lines } from '../format';
 import { useResource } from '../hooks';
 import { createAdminUser, deleteAdminUser, getAdminUsers, getAuditEvents, updateAdminUser, getRoles } from '../resource-api';
 import type { AdminActor, AdminRole, AdminRoleDescriptor, AdminUser, AdminUserWrite, AuditEvent } from '../resource-types';
 import RoleEditor from './RoleEditor';
-import { Button, Checkbox, Input, Select, SideSheet, Table, Tag, TextArea } from '../semi';
+import { Button, Checkbox, Input, Modal, Select, SideSheet, Table, Tag, TextArea } from '../semi';
+import './management-layout.css';
 
 type UserDialog = { action: 'create' } | { action: 'edit' | 'delete'; record: AdminUser };
+
+function useLifetime() {
+    const active = useRef(false);
+    useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+    return active;
+}
 
 const roleLabels: Record<string, string> = { administrator: '管理员', operator: '操作员', reader: '只读用户' };
 const roleDescriptions: Record<string, string> = {
@@ -50,14 +57,18 @@ function auditOutcome(value: string): { label: string; color: 'green' | 'red' | 
 export default function AccessPage({ api, section, actor, onIdentityChange }: {
     api: ApiClient; section: 'administrators' | 'audit'; actor: AdminActor; onIdentityChange?: () => void;
 }) {
+    const [session, setSession] = useState({ api, version: 0 });
+    if (session.api !== api) setSession({ api, version: session.version + 1 });
+    const identity = JSON.stringify([session.version, actor, section]);
     if (!hasPermission(actor, section === 'administrators' ? 'access.manage' : 'audit.read')) return <EmptyPanel title="无访问权限" description="当前身份缺少此页面的权限。" />;
-    return section === 'administrators' ? <div className="page-stack"><UsersDirectory api={api} actor={actor} onIdentityChange={onIdentityChange} /><RolesDirectory api={api} onIdentityChange={onIdentityChange} /></div> : <AuditDirectory api={api} />;
+    return section === 'administrators' ? <div key={identity} className="page-stack management-page"><UsersDirectory api={api} actor={actor} onIdentityChange={onIdentityChange} /><RolesDirectory api={api} onIdentityChange={onIdentityChange} /></div> : <AuditDirectory key={identity} api={api} />;
 }
 
 function UsersDirectory({ api, actor, onIdentityChange }: { api: ApiClient; actor: AdminActor; onIdentityChange?: () => void }) {
     const load = useCallback((signal: AbortSignal) => getAdminUsers(api, signal), [api]);
     const users = useResource(load);
     const [search, setSearch] = useState('');
+    const [page, setPage] = useState(1);
     const [dialog, setDialog] = useState<UserDialog | null>(null);
     const filtered = (users.data || []).filter(user => `${user.userName} ${user.displayName}`.toLowerCase().includes(search.trim().toLowerCase()));
     const done = () => { setDialog(null); users.refresh(); onIdentityChange?.(); };
@@ -69,14 +80,15 @@ function UsersDirectory({ api, actor, onIdentityChange }: { api: ApiClient; acto
         { title: '更新时间', dataIndex: 'updatedAt', width: 190, render: (_value, user) => formatDate(user.updatedAt) },
         { title: '操作', key: 'actions', width: 160, render: (_value, user) => <div className="table-actions"><Button theme="borderless" icon={<IconSetting />} onClick={() => setDialog({ action: 'edit', record: user })}>编辑</Button>{user.id !== actor.id && <Button theme="borderless" type="danger" icon={<IconDelete />} onClick={() => setDialog({ action: 'delete', record: user })} aria-label={`删除用户 ${user.userName}`} />}</div> },
     ];
+    const searching = Boolean(search.trim());
     return <div className="page-stack">
         <SectionHeading title="用户与权限" description="按角色和节点范围分配管理访问权限。">
             <RefreshButton loading={users.loading} onClick={users.refresh} /><Button theme="solid" icon={<IconPlus />} onClick={() => setDialog({ action: 'create' })}>添加用户</Button>
         </SectionHeading>
         <ErrorNotice message={users.error} />
         <section className="panel">
-            <div className="toolbar"><Input aria-label="搜索管理用户" placeholder="搜索用户名或显示名称" value={search} onChange={setSearch} showClear style={{ width: 280 }} /><span className="muted">共 {users.data?.length ?? '—'} 个用户</span></div>
-            {users.loading && !users.data ? <LoadingPanel /> : users.data && <Table<AdminUser> rowKey="id" columns={columns} dataSource={filtered} pagination={{ pageSize: 10 }} scroll={{ x: 1060 }} empty={<EmptyPanel title={search ? '没有匹配的用户' : '暂无管理用户'} description={search ? '调整搜索内容后重试。' : '添加用户并设置角色与节点访问范围。'} />} />}
+            <div className="toolbar management-toolbar"><Input aria-label="搜索管理用户" placeholder="搜索用户名或显示名称" value={search} onChange={value => { setSearch(value); setPage(1); }} showClear className="management-search" />{searching && <Button theme="borderless" onClick={() => { setSearch(''); setPage(1); }}>清除筛选</Button>}<span className="management-count muted" role="status">{users.loading && users.data ? '正在刷新 · ' : users.error && users.data ? '上次加载 · ' : ''}{searching ? `匹配 ${filtered.length} / ` : '共 '}{users.data?.length ?? '—'} 个用户</span></div>
+            {users.loading && !users.data ? <LoadingPanel /> : users.data ? <Table<AdminUser> rowKey="id" columns={columns} dataSource={filtered} pagination={{ pageSize: 10, currentPage: Math.min(page, Math.max(1, Math.ceil(filtered.length / 10))), onPageChange: setPage }} scroll={{ x: 1060 }} empty={<EmptyPanel title={searching ? '没有匹配的用户' : '暂无管理用户'} description={searching ? '调整搜索内容，或清除筛选查看全部。' : '添加用户并设置角色与节点访问范围。'} />} /> : <EmptyPanel title="用户加载失败" description="请使用页首刷新重试。" />}
         </section>
         {dialog && <UserEditor api={api} actor={actor} dialog={dialog} onCancel={() => setDialog(null)} onSaved={done} onConflict={users.refresh} />}
     </div>;
@@ -92,7 +104,12 @@ function UserEditor({ api, actor, dialog, onCancel, onSaved, onConflict }: {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [conflicted, setConflicted] = useState(false);
+    const errorRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (error) errorRef.current?.closest('.semi-modal-body')?.scrollTo({ top: 0 });
+    }, [error]);
     const sending = useRef(false);
+    const active = useLifetime();
     const deleting = dialog.action === 'delete';
     const self = record?.id === actor.id;
     const disabled = busy || conflicted;
@@ -109,69 +126,83 @@ function UserEditor({ api, actor, dialog, onCancel, onSaved, onConflict }: {
             } else {
                 const userName = form.userName.trim();
                 const displayName = form.displayName.trim();
-                if (!record && (!userName || userName.length > 128 || /\p{Cc}/u.test(userName))) throw new Error('用户名应为 1–128 个非控制字符。');
+                if (!userName || userName.length > 128 || /\p{Cc}/u.test(userName)) throw new Error('用户名应为 1–128 个非控制字符。');
                 if (!displayName || displayName.length > 256 || /\p{Cc}/u.test(displayName)) throw new Error('显示名称应为 1–256 个非控制字符。');
-                if ((!record || form.password.length > 0) && (form.password.length < 12 || form.password.length > 128 || /\p{Cc}/u.test(form.password))) throw new Error('密码应为 12–128 个非控制字符。');
+                if ((!record || form.password.length > 0) && (form.password.length < 8 || form.password.length > 128 || /\p{Cc}/u.test(form.password))) throw new Error('密码应为 8–128 个非控制字符，并满足服务器的最低长度要求（默认 12 位）。');
                 if (!isRole(form.role)) throw new Error('请选择有效的用户角色。');
                 if (self && (!form.enabled || form.role !== 'administrator')) throw new Error('不能停用当前登录用户或降低自身角色。');
                 const allNodes = form.role === 'administrator' || form.allNodes;
                 const nodes = allNodes ? [] : [...new Set(lines(form.nodes.replace(/，/g, ',')).map(node => node.toLowerCase()))];
                 if (nodes.some(node => !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(node))) throw new Error('节点范围应填写有效的节点标识，每项最多 63 个字符，以逗号或换行分隔。');
                 const request: AdminUserWrite = { displayName, role: form.role, allNodes, nodes, allIpPools: form.role === 'administrator' || form.allIpPools, ipPoolIds: form.allIpPools || form.role === 'administrator' ? [] : lines(form.ipPoolIds), allImageVersions: form.role === 'administrator' || form.allImageVersions, imageVersionIds: form.allImageVersions || form.role === 'administrator' ? [] : lines(form.imageVersionIds), enabled: form.enabled, ...(form.password.length ? { password: form.password } : {}) };
-                if (record) await updateAdminUser(api, record.id, { ...request, revision: record.revision });
+                if (record) await updateAdminUser(api, record.id, { ...request, userName, revision: record.revision });
                 else await createAdminUser(api, { ...request, userName, password: form.password });
             }
-            setForm(current => ({ ...current, password: '' }));
-            onSaved();
+            if (active.current) {
+                setForm(current => ({ ...current, password: '' }));
+                onSaved();
+            }
         } catch (reason) {
+            if (!active.current) return;
             const conflict = reason instanceof ApiError && reason.httpStatus === 409;
             setError(`${errorMessage(reason)}${conflict ? '\n请刷新用户列表并重新打开，确认最新权限后再提交。' : ''}`);
             if (conflict) { setConflicted(true); onConflict(); }
-        } finally { sending.current = false; setBusy(false); }
+        } finally { sending.current = false; if (active.current) setBusy(false); }
     }
-    return <ActionDialog visible title={deleting ? '删除管理用户' : record ? '编辑管理用户' : '添加管理用户'} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText={deleting ? '确认删除' : '保存用户'} danger={deleting}>
-        {deleting ? <div className="page-stack"><p>确认删除用户 <strong>{record?.displayName || record?.userName}</strong>（<span className="mono">{record?.userName}</span>）？</p><p className="muted">删除后该用户将失去管理访问权限，已有审计记录仍会保留。</p></div> : <div className="page-stack">
+    return <Modal visible centered className="action-dialog management-dialog management-account-dialog" width={880} style={{ maxWidth: 'calc(100vw - 32px)' }} title={deleting ? '删除管理用户' : record ? '编辑管理用户' : '添加管理用户'}
+        maskClosable={false} closeOnEsc={!busy} closable={!busy} onCancel={() => { if (!sending.current) onCancel(); }}
+        footer={<div className="dialog-footer"><Button disabled={busy} onClick={onCancel}>取消</Button><Button theme="solid" type={deleting ? 'danger' : 'primary'} loading={busy} disabled={conflicted || (!deleting && !roles.data)} onClick={() => { void submit(); }}>{deleting ? '确认删除' : '保存用户'}</Button></div>}>
+        <div ref={errorRef}><ErrorNotice message={error} /></div>
+        {deleting ? <div className="page-stack"><p>确认删除用户 <strong>{record?.displayName || record?.userName}</strong>（<span className="mono">{record?.userName}</span>）？</p><p className="muted">删除后该用户将失去管理访问权限，已有审计记录仍会保留。</p></div> : <div className="management-user-form">
+            <div className="management-form"><section className="management-form-section"><h3>账号信息</h3>
             <div className="form-grid">
-                <Field label="用户名" htmlFor="admin-user-name" hint={record ? '用户名保存后不可修改。' : '用于登录管理控制台，最多 128 个字符。'}><Input id="admin-user-name" value={form.userName} onChange={value => field('userName', value)} disabled={disabled || Boolean(record)} autoComplete="off" maxLength={128} /></Field>
+                <Field label="用户名" htmlFor="admin-user-name" hint={record ? '修改用户名会使该账号的已有会话失效，需要重新登录。' : '用于登录管理控制台，最多 128 个字符。'}><Input id="admin-user-name" value={form.userName} onChange={value => field('userName', value)} disabled={disabled} autoComplete="off" maxLength={128} /></Field>
                 <Field label="显示名称" htmlFor="admin-display-name"><Input id="admin-display-name" value={form.displayName} onChange={value => field('displayName', value)} disabled={disabled} maxLength={256} /></Field>
             </div>
-            <Field label={record ? '新密码（可选）' : '登录密码'} htmlFor="admin-password" hint={record ? '留空保留当前密码；替换时需输入 12–128 个字符。' : '12–128 个字符，请为每位用户设置独立密码。'}><Input id="admin-password" type="password" value={form.password} onChange={value => field('password', value)} disabled={disabled} maxLength={128} autoComplete="new-password" /></Field>
-            <Field label="角色" htmlFor="admin-role" hint={roleDescriptions[form.role]}><Select id="admin-role" style={{ width: '100%' }} value={form.role} disabled={disabled || self} optionList={(roles.data || []).map(role => ({ value: role.builtIn ? role.name : `custom:${role.id}`, label: role.displayName || role.name }))} onSelect={value => { if (isRole(value)) field('role', value); }} /></Field>
+            <Field label={record ? '新密码（可选）' : '登录密码'} htmlFor="admin-password" hint={(record ? '留空保留当前密码；新密码' : '密码') + '最多 128 个字符；最低长度由服务器配置，默认 12 位，测试环境可设为 8 位。'}><Input id="admin-password" type="password" value={form.password} onChange={value => field('password', value)} disabled={disabled} maxLength={128} autoComplete="new-password" /></Field>
+            </section><section className="management-form-section"><h3>角色与状态</h3>
+            <Field label="角色" htmlFor="admin-role" hint={roleDescriptions[form.role]}><Select id="admin-role" style={{ width: '100%' }} value={form.role} disabled={disabled || self || roles.loading || !roles.data} optionList={(roles.data || []).map(role => ({ value: role.builtIn ? role.name : `custom:${role.id}`, label: role.displayName || role.name }))} onSelect={value => { if (isRole(value)) field('role', value); }} /></Field>
+            {roles.loading && <p className="muted" role="status">正在加载可用角色…</p>}
+            <ErrorNotice message={roles.error} />{roles.error && <RefreshButton loading={roles.loading} onClick={roles.refresh} />}
+            <Checkbox checked={form.enabled} disabled={disabled || self} onChange={event => field('enabled', Boolean(event.target.checked))}>启用此用户</Checkbox>
+            {self && <p className="muted">当前登录用户不能停用或删除。</p>}
+            </section></div><section className="management-form-section management-scopes"><h3>资源访问范围</h3><p className="muted">角色决定可执行的动作，以下范围决定可访问的资源。</p>
+            <div className="management-scope-card">
             <Checkbox checked={form.role === 'administrator' || form.allNodes} disabled={disabled || form.role === 'administrator'} onChange={event => field('allNodes', Boolean(event.target.checked))}>允许访问全部节点（包括后续新增节点）</Checkbox>
             {form.role !== 'administrator' && !form.allNodes && <Field label="允许访问的节点" htmlFor="admin-node-scope" hint="填写稳定节点标识，以逗号或换行分隔；留空表示无节点访问权限。"><TextArea id="admin-node-scope" rows={3} value={form.nodes} onChange={value => field('nodes', value)} disabled={disabled} placeholder={'node-01\nnode-02'} /></Field>}
-            <ErrorNotice message={roles.error} />
+            </div>
             {(['IpPools', 'ImageVersions'] as const).map(kind => {
                 const allKey = kind === 'IpPools' ? 'allIpPools' : 'allImageVersions';
                 const idsKey = kind === 'IpPools' ? 'ipPoolIds' : 'imageVersionIds';
                 const label = kind === 'IpPools' ? 'IP 池' : '镜像版本';
-                return <div key={kind}><Checkbox checked={form.role === 'administrator' || form[allKey]} disabled={disabled || form.role === 'administrator'} onChange={event => field(allKey, Boolean(event.target.checked))}>允许访问全部{label}</Checkbox>{form.role !== 'administrator' && !form[allKey] && <Field label={`授权${label} ID`} htmlFor={idsKey} hint="每行一个稳定资源 ID；留空不获得任何对象权限。对象范围不自动授予动作权限。"><TextArea id={idsKey} rows={3} value={form[idsKey]} onChange={value => field(idsKey, value)} disabled={disabled} /></Field>}</div>;
+                return <div className="management-scope-card" key={kind}><Checkbox checked={form.role === 'administrator' || form[allKey]} disabled={disabled || form.role === 'administrator'} onChange={event => field(allKey, Boolean(event.target.checked))}>允许访问全部{label}</Checkbox>{form.role !== 'administrator' && !form[allKey] && <Field label={`授权${label} ID`} htmlFor={idsKey} hint="每行一个稳定资源 ID；留空不获得任何对象权限。对象范围不自动授予动作权限。"><TextArea id={idsKey} rows={2} value={form[idsKey]} onChange={value => field(idsKey, value)} disabled={disabled} /></Field>}</div>;
             })}
-            <Checkbox checked={form.enabled} disabled={disabled || self} onChange={event => field('enabled', Boolean(event.target.checked))}>启用此用户</Checkbox>
-            {self && <p className="muted">当前登录用户不能停用或删除。</p>}
+            </section>
         </div>}
         {conflicted && <Button onClick={onSaved}>刷新列表并关闭</Button>}
-    </ActionDialog>;
+    </Modal>;
 }
 
 function RolesDirectory({ api, onIdentityChange }: { api: ApiClient; onIdentityChange?: () => void }) {
     const load = useCallback((signal: AbortSignal) => getRoles(api, signal), [api]);
     const roles = useResource(load);
     const [editor, setEditor] = useState<{ role?: AdminRoleDescriptor; deleting?: boolean }>();
-    return <section className="panel"><div className="toolbar"><h2>管理角色</h2><div className="table-actions"><RefreshButton loading={roles.loading} onClick={roles.refresh} /><Button onClick={() => setEditor({})}>创建自定义角色</Button></div></div><ErrorNotice message={roles.error} />{roles.loading && !roles.data ? <LoadingPanel /> : <Table<AdminRoleDescriptor> rowKey="id" dataSource={roles.data || []} pagination={false} columns={[
+    const active = useLifetime();
+    return <section className="panel"><div className="toolbar management-toolbar"><div><h2>管理角色</h2><p className="muted">内置角色只读；自定义角色按需分配动作权限。</p></div><div className="table-actions"><RefreshButton loading={roles.loading} onClick={roles.refresh} /><Button onClick={() => setEditor({})}>创建自定义角色</Button></div></div><ErrorNotice message={roles.error} />{roles.loading && !roles.data ? <LoadingPanel /> : !roles.data ? <EmptyPanel title="角色加载失败" description="请刷新角色列表后重试。" /> : <Table<AdminRoleDescriptor> rowKey="id" dataSource={roles.data} pagination={false} scroll={{ x: 720 }} empty={<EmptyPanel title="暂无角色" description="角色列表为空，请刷新后确认。" />} columns={[
         { title: '角色', dataIndex: 'displayName', render: (_, role) => <span>{role.displayName} <small className="mono muted">{role.name}</small></span> },
         { title: '类型', render: (_, role) => role.builtIn ? '内置（不可修改）' : '自定义' },
         { title: '权限', render: (_, role) => `${role.permissions.length} 项 · revision ${role.revision}` },
         { title: '操作', render: (_, role) => <div className="table-actions"><Button theme="borderless" onClick={() => setEditor({ role })}>{role.builtIn ? '查看权限' : '编辑'}</Button>{!role.builtIn && <Button theme="borderless" type="danger" onClick={() => setEditor({ role, deleting: true })}>删除</Button>}</div> },
-    ]} />}{editor && <RoleEditor api={api} {...editor} onCancel={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); roles.refresh(); onIdentityChange?.(); }} />}</section>;
+    ]} />}{editor && <RoleEditor api={api} {...editor} onCancel={() => setEditor(undefined)} onSaved={() => { if (!active.current) return; setEditor(undefined); roles.refresh(); onIdentityChange?.(); }} />}</section>;
 }
 
 function AuditDirectory({ api }: { api: ApiClient }) {
     const [cursors, setCursors] = useState<number[]>([]);
     const [selected, setSelected] = useState<AuditEvent>();
     const cursor = cursors[cursors.length - 1];
-    return <div className="page-stack">
+    return <div className="page-stack management-page">
         <AuditList key={cursor === undefined ? 'latest' : String(cursor)} api={api} cursor={cursor} hasPrevious={cursors.length > 0} onNext={before => setCursors(current => [...current, before])} onPrevious={() => setCursors(current => current.slice(0, -1))} onLatest={() => setCursors([])} onSelect={setSelected} />
-        <SideSheet title="审计详情" placement="right" visible={Boolean(selected)} onCancel={() => setSelected(undefined)} width="min(640px, 100vw)" motion={false}>
+        <SideSheet title="审计详情" placement="right" visible={Boolean(selected)} onCancel={() => setSelected(undefined)} width="min(640px, 100%)" motion={false}>
             {selected && <AuditDetails event={selected} />}
         </SideSheet>
     </div>;
@@ -199,7 +230,7 @@ function AuditList({ api, cursor, hasPrevious, onNext, onPrevious, onLatest, onS
         <SectionHeading title="审计日志" description="查看管理访问和资源变更记录；每页最多 50 条，手动刷新当前页。"><RefreshButton loading={events.loading} onClick={events.refresh} /></SectionHeading>
         <ErrorNotice message={events.error} />
         <section className="panel">
-            {events.loading && !events.data ? <LoadingPanel /> : events.data && <Table<AuditEvent> rowKey="id" columns={columns} dataSource={records} pagination={false} scroll={{ x: 1080 }} empty={<EmptyPanel title="暂无审计记录" description="此范围内没有审计事件，可返回最新记录查看后续管理活动。" />} />}
+            {events.loading && !events.data ? <LoadingPanel /> : events.data ? <Table<AuditEvent> rowKey="id" columns={columns} dataSource={records} pagination={false} scroll={{ x: 1080 }} empty={<EmptyPanel title="暂无审计记录" description="此范围内没有审计事件，可返回最新记录查看后续管理活动。" />} /> : <EmptyPanel title="审计日志加载失败" description="请使用页首刷新重试。" />}
             <div className="toolbar"><span className="muted">{cursor === undefined ? '最新记录' : '历史记录'} · 当前页 {events.data ? records.length : '—'} 条</span><div className="table-actions">
                 {hasPrevious && <><Button disabled={events.loading} onClick={onLatest}>返回最新</Button><Button disabled={events.loading} onClick={onPrevious}>上一页</Button></>}
                 <Button disabled={events.loading || !canNext} onClick={() => { if (canNext && oldest) onNext(oldest.id); }}>更早记录</Button>

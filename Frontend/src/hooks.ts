@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from './api';
 
 export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, interval = 0, enabled = true) {
-    const [data, setData] = useState<T>();
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(true);
-    const [updatedAt, setUpdatedAt] = useState<Date>();
+    const [snapshot, setSnapshot] = useState<{ source: typeof load; data?: T; error: string; loading: boolean; updatedAt?: Date }>();
     const [revision, setRevision] = useState(0);
     const refresh = useCallback(() => setRevision(value => value + 1), []);
     useEffect(() => {
-        if (!enabled) return;
+        if (!enabled) {
+            setSnapshot(undefined);
+            return;
+        }
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const schedule = () => {
@@ -26,17 +26,15 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, interv
             }
         };
         document.addEventListener('visibilitychange', onVisibilityChange);
-        setLoading(true);
-        load(controller.signal).then(value => {
+        // A refresh can retain this resource, but a different loader must never expose the old identity.
+        setSnapshot(previous => ({ ...(previous?.source === load ? previous : {}), source: load, error: previous?.source === load ? previous.error : '', loading: true }));
+        void Promise.resolve().then(() => load(controller.signal)).then(value => {
             if (controller.signal.aborted) return;
-            setData(value);
-            setError('');
-            setUpdatedAt(new Date());
+            setSnapshot({ source: load, data: value, error: '', loading: false, updatedAt: new Date() });
         }).catch(reason => {
-            if (!controller.signal.aborted) setError(errorMessage(reason));
+            if (!controller.signal.aborted) setSnapshot(previous => ({ ...previous, source: load, error: errorMessage(reason), loading: false }));
         }).finally(() => {
             if (controller.signal.aborted) return;
-            setLoading(false);
             schedule();
         });
         return () => {
@@ -45,7 +43,8 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, interv
             document.removeEventListener('visibilitychange', onVisibilityChange);
         };
     }, [load, interval, revision, refresh, enabled]);
-    return { data: enabled ? data : undefined, error: enabled ? error : '', loading: enabled && loading, updatedAt, refresh };
+    const current = enabled && snapshot?.source === load ? snapshot : undefined;
+    return { data: current?.data, error: current?.error || '', loading: enabled && (current?.loading ?? true), updatedAt: current?.updatedAt, refresh };
 }
 
 // A transport retry of the same intent reuses its key; edits start a new intent.
