@@ -6,7 +6,7 @@ import { finite, formatNumber, formatPercent, usedRatio } from '../format';
 import { MetricChart } from '../MetricChart';
 import './monitoring-charts.css';
 
-const resourceColors = ['#1d63ed', '#0d9488', '#6366f1'];
+const resourceColors = ['#3b82f6', '#10b981', '#8b5cf6'];
 
 export default function ResourceCharts({ nodes }: { nodes: ClusterNode[] }) {
     const { t } = useI18n();
@@ -15,12 +15,12 @@ export default function ResourceCharts({ nodes }: { nodes: ClusterNode[] }) {
     const unavailableLabel = t('common.unavailable');
     const option = useMemo(() => ({
         color: resourceColors,
-        tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(148,163,184,.08)' } }, valueFormatter: (value: unknown) => typeof value === 'number' ? `${value.toFixed(1)}%` : unavailableLabel },
-        legend: { bottom: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, itemGap: 24, textStyle: { fontSize: 12 } },
-        grid: { left: 12, right: 16, top: 20, bottom: 78, containLabel: true },
+        tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(148,163,184,.06)' } }, valueFormatter: (value: unknown) => typeof value === 'number' ? `${value.toFixed(1)}%` : unavailableLabel },
+        legend: { bottom: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, itemGap: 20, textStyle: { fontSize: 12 } },
+        grid: { left: 10, right: 14, top: 16, bottom: 64, containLabel: true },
         dataZoom: [
             { id: 'resource-inside', type: 'inside', xAxisIndex: 0, filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false },
-            { id: 'resource-slider', type: 'slider', xAxisIndex: 0, filterMode: 'none', bottom: 30, height: 14, showDetail: false, brushSelect: false, borderColor: 'transparent', backgroundColor: 'rgba(148,163,184,.08)', fillerColor: 'rgba(29,99,237,.14)', handleStyle: { color: '#1d63ed', borderColor: '#1d63ed' }, dataBackground: { lineStyle: { color: '#94a3b8', opacity: .3 }, areaStyle: { color: '#94a3b8', opacity: .08 } }, selectedDataBackground: { lineStyle: { color: '#1d63ed', opacity: .55 }, areaStyle: { color: '#1d63ed', opacity: .15 } } },
+            { id: 'resource-slider', type: 'slider', xAxisIndex: 0, filterMode: 'none', bottom: 28, height: 8, showDetail: false, brushSelect: false, borderColor: 'transparent', backgroundColor: 'rgba(148,163,184,.10)', fillerColor: 'rgba(0,100,250,.18)', handleSize: '120%', handleStyle: { color: '#0064fa', borderColor: '#0064fa' }, dataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } }, selectedDataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } } },
         ],
         xAxis: { type: 'category', data: nodes.map(item => item.node), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { interval: 0, margin: 12, rotate: nodes.length > 6 ? 30 : 0 } },
         yAxis: { type: 'value', min: 0, max: 100, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { formatter: '{value}%', margin: 10 }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.16)', type: 'dashed' } } },

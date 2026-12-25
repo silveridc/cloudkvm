@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Button, Tag, Table } from '../semi';
-import { IconActivity, IconArrowRight, IconClock, IconDesktop, IconLayers, IconServerStroked, IconTickCircle } from '@douyinfe/semi-icons';
+import { IconActivity, IconArrowRight, IconClock, IconDesktop, IconLayers, IconPulse, IconRefresh, IconServerStroked, IconTickCircle } from '@douyinfe/semi-icons';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table/interface';
 import type { ApiClient } from '../api';
 import { useI18n } from '../i18n';
@@ -41,30 +41,94 @@ export default function OverviewPage({ nodes, loading, error, updatedAt, refresh
                 <h1>{t('overview.title')}</h1>
                 <p className="overview-summary">{t('overview.subtitle')}</p>
             </div>
-            <div className="heading-actions"><span className="overview-refresh-note">{t('overview.autoRefresh')}</span><RefreshButton loading={loading} onClick={refreshOverview} /></div>
+            <div className="heading-actions">
+                <span className="overview-refresh-note">{t('overview.autoRefresh')}</span>
+                <Button className="overview-refresh-circle" theme="solid" icon={<IconRefresh />} loading={loading} onClick={refreshOverview} aria-label={t('common.refreshData')} title={t('common.refreshData')} />
+            </div>
         </header>
         <ErrorNotice message={error} />
         <section className="stats-grid overview-metrics" aria-label={t('overview.ariaMetrics')}>
-            <div className="stat-tile">
-                <div className="stat-header"><span className="stat-label">{t('overview.onlineNodes')}</span><span className="stat-icon tone-blue" aria-hidden="true"><IconServerStroked size="large" /></span></div>
-                <div className="stat-value tabular">{formatNumber(nodes ? online : undefined)}<small>/ {formatNumber(nodes?.length)}</small></div>
-                <p className="stat-footnote">{t('overview.onlineNodesHint')}</p>
-            </div>
-            <div className="stat-tile">
-                <div className="stat-header"><span className="stat-label">{t('overview.managedVms')}</span><span className="stat-icon tone-green" aria-hidden="true"><IconDesktop size="large" /></span></div>
-                <div className="stat-value tabular">{formatNumber(counted.length ? vmCount : undefined)}<small>{t('overview.vmUnit')}</small></div>
-                <p className="stat-footnote">{t('overview.vmFootnote', { active: formatNumber(active), reported: formatNumber(nodes ? counted.length : undefined) })}</p>
-            </div>
-            <div className="stat-tile">
-                <div className="stat-header"><span className="stat-label">{t('overview.allocatedMemory')}</span><span className="stat-icon tone-purple" aria-hidden="true"><IconLayers size="large" /></span></div>
-                <div className="stat-value stat-unit tabular">{formatBytes(allocatedMemory)}</div>
-                <p className="stat-footnote">{t('overview.allocatedMemoryHint', { known: formatNumber(nodes ? knownAllocations.length : undefined), total: formatNumber(nodes?.length) })}</p>
-            </div>
-            <div className="stat-tile">
-                <div className="stat-header"><span className="stat-label">{t('overview.sampleCoverage')}</span><span className="stat-icon tone-amber" aria-hidden="true"><IconActivity size="large" /></span></div>
-                <div className="stat-value tabular">{formatNumber(nodes ? sampled.length : undefined)}<small>/ {formatNumber(nodes?.length)}</small></div>
-                <p className="stat-footnote">{t('overview.sampleCoverageHint')}</p>
-            </div>
+            <article className="stat-tile stat-card-blue">
+                <div className="stat-card-title"><IconServerStroked aria-hidden="true" /><span>{t('overview.groupNodes')}</span></div>
+                <div className="stat-card-body">
+                    <div className="stat-row">
+                        <span className="stat-icon tone-blue" aria-hidden="true"><IconServerStroked /></span>
+                        <div className="stat-row-text">
+                            <span className="stat-label">{t('overview.onlineNodes')}</span>
+                            <div className="stat-value tabular">{formatNumber(nodes ? online : undefined)}<small>/ {formatNumber(nodes?.length)}</small></div>
+                        </div>
+                        <Tag size="small" shape="circle" color={nodes && online === nodes.length && nodes.length ? 'green' : 'blue'}>{nodes ? t('overview.onlineRatio', { online: formatNumber(online), total: formatNumber(nodes.length) }) : '—'}</Tag>
+                    </div>
+                    <div className="stat-row stat-row-secondary">
+                        <span className="stat-icon tone-indigo-soft" aria-hidden="true"><IconTickCircle /></span>
+                        <div className="stat-row-text">
+                            <span className="stat-label">{t('overview.totalNodes')}</span>
+                            <div className="stat-subvalue tabular">{formatNumber(nodes?.length)}</div>
+                        </div>
+                    </div>
+                    <p className="stat-footnote">{t('overview.onlineNodesHint')}</p>
+                </div>
+            </article>
+            <article className="stat-tile stat-card-green">
+                <div className="stat-card-title"><IconDesktop aria-hidden="true" /><span>{t('overview.groupVms')}</span></div>
+                <div className="stat-card-body">
+                    <div className="stat-row">
+                        <span className="stat-icon tone-green" aria-hidden="true"><IconDesktop /></span>
+                        <div className="stat-row-text">
+                            <span className="stat-label">{t('overview.managedVms')}</span>
+                            <div className="stat-value tabular">{formatNumber(counted.length ? vmCount : undefined)}<small>{t('overview.vmUnit')}</small></div>
+                        </div>
+                    </div>
+                    <div className="stat-row stat-row-secondary">
+                        <span className="stat-icon tone-cyan-soft" aria-hidden="true"><IconPulse /></span>
+                        <div className="stat-row-text">
+                            <span className="stat-label">{t('overview.activeVms')}</span>
+                            <div className="stat-subvalue tabular">{formatNumber(active)}</div>
+                        </div>
+                    </div>
+                    <p className="stat-footnote">{t('overview.vmFootnote', { active: formatNumber(active), reported: formatNumber(nodes ? counted.length : undefined) })}</p>
+                </div>
+            </article>
+            <article className="stat-tile stat-card-amber">
+                <div className="stat-card-title"><IconLayers aria-hidden="true" /><span>{t('overview.groupMemory')}</span></div>
+                <div className="stat-card-body">
+                    <div className="stat-row">
+                        <span className="stat-icon tone-amber" aria-hidden="true"><IconLayers /></span>
+                        <div className="stat-row-text">
+                            <span className="stat-label">{t('overview.allocatedMemory')}</span>
+                            <div className="stat-value stat-unit tabular">{formatBytes(allocatedMemory)}</div>
+                        </div>
+                    </div>
+                    <div className="stat-row stat-row-secondary">
+                        <span className="stat-icon tone-pink-soft" aria-hidden="true"><IconTickCircle /></span>
+                        <div className="stat-row-text">
+                            <span className="stat-label">{t('overview.reportingNodes')}</span>
+                            <div className="stat-subvalue tabular">{formatNumber(nodes ? knownAllocations.length : undefined)} / {formatNumber(nodes?.length)}</div>
+                        </div>
+                    </div>
+                    <p className="stat-footnote">{t('overview.allocatedMemoryHint', { known: formatNumber(nodes ? knownAllocations.length : undefined), total: formatNumber(nodes?.length) })}</p>
+                </div>
+            </article>
+            <article className="stat-tile stat-card-indigo">
+                <div className="stat-card-title"><IconActivity aria-hidden="true" /><span>{t('overview.groupCoverage')}</span></div>
+                <div className="stat-card-body">
+                    <div className="stat-row">
+                        <span className="stat-icon tone-purple" aria-hidden="true"><IconActivity /></span>
+                        <div className="stat-row-text">
+                            <span className="stat-label">{t('overview.sampleCoverage')}</span>
+                            <div className="stat-value tabular">{formatNumber(nodes ? sampled.length : undefined)}<small>/ {formatNumber(nodes?.length)}</small></div>
+                        </div>
+                    </div>
+                    <div className="stat-row stat-row-secondary">
+                        <span className="stat-icon tone-orange-soft" aria-hidden="true"><IconClock /></span>
+                        <div className="stat-row-text">
+                            <span className="stat-label">{t('overview.refreshInterval')}</span>
+                            <div className="stat-subvalue tabular">{t('overview.refreshIntervalValue')}</div>
+                        </div>
+                    </div>
+                    <p className="stat-footnote">{t('overview.sampleCoverageHint')}</p>
+                </div>
+            </article>
         </section>
         <section className="panel overview-nodes" aria-labelledby="overview-nodes-title">
             <div className="panel-heading">
