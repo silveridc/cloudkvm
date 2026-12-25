@@ -2,7 +2,7 @@ import type { AdminActor, AdminLogin, CurrentAdmin } from './resource-types';
 import type {
     AcceptedOperation, Bridge, BridgeType, ClusterNode, ConfigUpdate, CreateNatRequest,
     CreateVmRequest, HostStatus, NatRule, Operation, OperationSummary, PowerAction,
-    OperationPage, OperationFilters, BandwidthTemplate, FloatingIp, HaPolicy, HostPciDevice, HostUsbDevice, IsoLibrary, MigrationPreflight, ReinstallVmRequest, ReplicationJob, StoragePool, SystemDisk, UpdateConfigRequest, UpdateVmHardwareOptionsRequest, UpsertVmBackupPolicyRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmBackup, VmBackupPolicy, VmConfig, VmCredentialsReset, VmCredentialsResetRequest, VmDataDisk, VmFirewallRule, VmHardwareOptions, VmMedia, VmPassthrough, VmRecycleBinItem, VmRescueState, VmSnapshot, VncConsole, CloneVmRequest,
+    OperationPage, OperationFilters, AlertEvent, AlertRule, ApiToken, BandwidthTemplate, FloatingIp, HaPolicy, HostPciDevice, HostUsbDevice, IsoLibrary, IssuedApiToken, MigrationPreflight, ReinstallVmRequest, ReplicationJob, StoragePool, SystemDisk, TotpEnable, TotpSetup, TotpStatus, UpdateConfigRequest, UpdateVmHardwareOptionsRequest, UpsertVmBackupPolicyRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmBackup, VmBackupPolicy, VmConfig, VmCredentialsReset, VmCredentialsResetRequest, VmDataDisk, VmFirewallRule, VmHardwareOptions, VmMedia, VmPassthrough, VmRecycleBinItem, VmRescueState, VmSnapshot, VncConsole, CloneVmRequest,
 } from './types';
 
 export const ADMIN_API_PREFIX = '/api/v1/admin';
@@ -314,6 +314,25 @@ export class ApiClient {
     detachUsb(node: string, name: string, vendorProduct: string, expectedUuid: string, key: string) {
         return this.enqueue(vmPath(node, name, `/passthrough/usb/${encodeURIComponent(vendorProduct)}?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE', undefined, key);
     }
+    alertRules(signal?: AbortSignal) { return this.get<AlertRule[]>(`${ADMIN_API_PREFIX}/alerts/rules`, signal); }
+    async createAlertRule(body: { name: string; metric: string; threshold: number; nodeFilter?: string; webhookUrl?: string; enabled: boolean }): Promise<AlertRule> {
+        return (await this.request<AlertRule>(`${ADMIN_API_PREFIX}/alerts/rules`, 'POST', body)).data;
+    }
+    async deleteAlertRule(id: string): Promise<{ deleted: boolean }> {
+        return (await this.request<{ deleted: boolean }>(`${ADMIN_API_PREFIX}/alerts/rules/${encodeURIComponent(id)}`, 'DELETE')).data;
+    }
+    alertEvents(signal?: AbortSignal) { return this.get<AlertEvent[]>(`${ADMIN_API_PREFIX}/alerts/events`, signal); }
+    apiTokens(signal?: AbortSignal) { return this.get<ApiToken[]>(`${ADMIN_API_PREFIX}/tokens`, signal); }
+    async createApiToken(body: { name: string; expiresInDays: number; permissions?: string[] }): Promise<IssuedApiToken> {
+        return (await this.request<IssuedApiToken>(`${ADMIN_API_PREFIX}/tokens`, 'POST', body)).data;
+    }
+    async revokeApiToken(id: string): Promise<{ deleted: boolean }> {
+        return (await this.request<{ deleted: boolean }>(`${ADMIN_API_PREFIX}/tokens/${encodeURIComponent(id)}`, 'DELETE')).data;
+    }
+    totpStatus(signal?: AbortSignal) { return this.get<TotpStatus>(`${ADMIN_API_PREFIX}/auth/totp`, signal); }
+    async setupTotp(): Promise<TotpSetup> { return (await this.request<TotpSetup>(`${ADMIN_API_PREFIX}/auth/totp/setup`, 'POST')).data; }
+    async enableTotp(code: string): Promise<TotpEnable> { return (await this.request<TotpEnable>(`${ADMIN_API_PREFIX}/auth/totp/enable`, 'POST', { code })).data; }
+    async disableTotp(code: string): Promise<{ deleted: boolean }> { return (await this.request<{ deleted: boolean }>(`${ADMIN_API_PREFIX}/auth/totp/disable`, 'POST', { code })).data; }
     bridges(node: string, signal?: AbortSignal) { return this.get<Bridge[]>(apiPath(node, '/networks/bridges'), signal); }
     createBridge(node: string, request: { name: string; type: BridgeType; ports: string[] }, key: string) { return this.enqueue(apiPath(node, '/networks/bridges'), 'POST', request, key); }
     deleteBridge(node: string, bridge: Bridge, key: string) { return this.enqueue(apiPath(node, `/networks/bridges/${encodeURIComponent(bridge.name)}?type=${encodeURIComponent(bridge.type)}`), 'DELETE', undefined, key); }

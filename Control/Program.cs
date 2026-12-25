@@ -54,6 +54,7 @@ public static class Program
         services.AddSingleton<VmRecycleBinStore>();
         services.AddSingleton<VmBackupStore>();
         services.AddSingleton<AdvancedFeatureStore>();
+        services.AddSingleton<Phase7Store>();
         services.AddSingleton<VmCreationCoordinator>();
         services.AddSingleton<NodeConnectionCheck>();
         services.AddSingleton<NodeRegistry>();
@@ -138,6 +139,7 @@ public static class Program
             .AddScoped<VmProtectionService>()
             .AddScoped<StorageManagementService>()
             .AddScoped<AdvancedFeatureService>()
+            .AddScoped<OperationsEnhancedService>()
             .AddScoped<VmNetworkService>();
 
         services
@@ -146,6 +148,7 @@ public static class Program
             .AddHostedService<MetricsPollingService>()
             .AddHostedService<RecycleBinCleanupService>()
             .AddHostedService<VmBackupSchedulerService>()
+            .AddHostedService<AlertEvaluatorService>()
             .AddHostedService<OperationWorker>();
 
         services.AddAuthentication(options =>

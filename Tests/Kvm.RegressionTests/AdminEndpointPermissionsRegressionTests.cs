@@ -166,6 +166,20 @@ public static class AdminEndpointPermissionsRegressionTests
             new(nameof(OperationsController.Page), "operation.read", "GET", "page"),
             new(nameof(OperationsController.Pending), "operation.read", "GET", "pending"),
             new(nameof(OperationsController.Get), "operation.read", "GET", "{id}"));
+        AddController<OperationsEnhancedController>(
+            expected,
+            _adminRoute,
+            new(nameof(OperationsEnhancedController.ListAlertRules), "alerts.read", "GET", "alerts/rules"),
+            new(nameof(OperationsEnhancedController.CreateAlertRule), "alerts.manage", "POST", "alerts/rules"),
+            new(nameof(OperationsEnhancedController.DeleteAlertRule), "alerts.manage", "DELETE", "alerts/rules/{id}"),
+            new(nameof(OperationsEnhancedController.ListAlertEvents), "alerts.read", "GET", "alerts/events"),
+            new(nameof(OperationsEnhancedController.ListTokens), null, "GET", "tokens", SelfService: true),
+            new(nameof(OperationsEnhancedController.CreateToken), null, "POST", "tokens", SelfService: true),
+            new(nameof(OperationsEnhancedController.RevokeToken), null, "DELETE", "tokens/{id}", SelfService: true),
+            new(nameof(OperationsEnhancedController.GetTotpStatus), null, "GET", "auth/totp", SelfService: true),
+            new(nameof(OperationsEnhancedController.SetupTotp), null, "POST", "auth/totp/setup", SelfService: true),
+            new(nameof(OperationsEnhancedController.EnableTotp), null, "POST", "auth/totp/enable", SelfService: true),
+            new(nameof(OperationsEnhancedController.DisableTotp), null, "POST", "auth/totp/disable", SelfService: true));
         AddController<ProvisioningController>(
             expected,
             _adminRoute + "/clusters/{node}/provisioning",
@@ -362,8 +376,8 @@ public static class AdminEndpointPermissionsRegressionTests
 
     private static void VerifyControllerBaseline(Endpoint[] endpoints, Dictionary<(Type Controller, string Method), ActionBaseline> expected)
     {
-        Assert(expected.Count == 158 && expected.Keys.Select(key => key.Controller).Distinct().Count() == 21, "The frozen baseline must cover all 158 actions on 21 controllers.");
-        Assert(expected.Values.Count(action => action.Permission is not null) == 153, "The baseline must retain all 153 ordinary permission declarations.");
+        Assert(expected.Count == 169 && expected.Keys.Select(key => key.Controller).Distinct().Count() == 22, "The frozen baseline must cover all 169 actions on 22 controllers.");
+        Assert(expected.Values.Count(action => action.Permission is not null) == 157, "The baseline must retain all 157 ordinary permission declarations.");
         Assert(endpoints.Length == expected.Count, "Production MVC endpoints must exactly match the pre-migration selector count.");
         HashSet<(Type Controller, string Method)> seen = [];
         foreach (Endpoint endpoint in endpoints)

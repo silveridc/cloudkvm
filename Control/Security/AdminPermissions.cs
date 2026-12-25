@@ -98,4 +98,10 @@ public static partial class AdminPermissions
         public const string Read = "passthrough.read";
         public const string Manage = "passthrough.manage";
     }
+
+    public static class Alerts
+    {
+        public const string Read = "alerts.read";
+        public const string Manage = "alerts.manage";
+    }
 }

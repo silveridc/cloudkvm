@@ -20,6 +20,7 @@ const ImagesPage = lazy(() => import('./pages/ImagesPage'));
 const StoragePage = lazy(() => import('./pages/StoragePage'));
 const AdvancedOpsPage = lazy(() => import('./pages/AdvancedOpsPage'));
 const AccessPage = lazy(() => import('./pages/AccessPage'));
+const OpsSecurityPage = lazy(() => import('./pages/OpsSecurityPage'));
 
 const tokenKey = 'kvmcontrol.tab-token';
 const sidebarKey = 'kvmcontrol.sidebar-collapsed';
@@ -201,6 +202,7 @@ function Workspace({ api, actor, identityError, expiresAt, logout, dark, toggleT
                 {!permittedPage ? <EmptyPanel title="无访问权限" description="此页面需要管理员权限。" />
                     : page === 'regions' || page === 'node-groups' || page === 'nodes' ? <ResourcesPage api={api} section={page} onOpenNode={openNode} canManage={administrator} actor={actor} />
                     : page === 'administrators' || page === 'audit' ? <AccessPage api={api} section={page} actor={actor} onIdentityChange={refreshIdentity} />
+                    : page === 'ops-security' ? <OpsSecurityPage api={api} actor={actor} />
                     : page === 'images' ? <ImagesPage key={node} api={api} node={node} canManage={hasPermission(actor, 'images.manage') && actor.allNodes && actor.allImageVersions} actor={actor} />
                     : page === 'storage' ? <StoragePage key={node} api={api} node={node} />
                     : page === 'ha-passthrough' ? <AdvancedOpsPage key={node} api={api} node={node} actor={actor} canManage={canMutate} />

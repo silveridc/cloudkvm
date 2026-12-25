@@ -75,6 +75,14 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
 
     public DbSet<ReplicationJobRow> ReplicationJobs => Set<ReplicationJobRow>();
 
+    public DbSet<AlertRuleRow> AlertRules => Set<AlertRuleRow>();
+
+    public DbSet<AlertEventRow> AlertEvents => Set<AlertEventRow>();
+
+    public DbSet<ApiTokenRow> ApiTokens => Set<ApiTokenRow>();
+
+    public DbSet<UserTotpRow> UserTotps => Set<UserTotpRow>();
+
     public DbSet<NodeAgentRow> NodeAgents => Set<NodeAgentRow>();
 
     public Task LockAccessAsync(CancellationToken cancellationToken = default)
@@ -473,6 +481,42 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             entity.Property(row => row.LastStatus).HasCharSet("ascii").UseCollation("ascii_bin");
             entity.HasIndex(row => new { row.NodeId, row.VmUuid }).HasDatabaseName("ix_repl_node_uuid");
             entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_repl_node");
+        });
+
+        modelBuilder.Entity<AlertRuleRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.Metric).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeFilter).HasCharSet("ascii").UseCollation("ascii_bin");
+        });
+
+        modelBuilder.Entity<AlertEventRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.RuleId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.Metric).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.State).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.RuleId, row.NodeName, row.State }).HasDatabaseName("ix_alert_event_lookup");
+        });
+
+        modelBuilder.Entity<ApiTokenRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.OwnerUserId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.TokenPrefix).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.TokenHash).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => row.TokenHash).HasDatabaseName("uq_api_token_hash").IsUnique();
+            entity.HasIndex(row => row.OwnerUserId).HasDatabaseName("ix_api_token_owner");
+        });
+
+        modelBuilder.Entity<UserTotpRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.UserId).HasCharSet("ascii").UseCollation("ascii_bin");
         });
 
         foreach (IMutableEntityType entity in modelBuilder.Model.GetEntityTypes())

@@ -136,6 +136,8 @@ public static partial class AdminPermissions
         new("ha.manage", "Manage HA and replication", "Manage high-availability policies and replication jobs.", "node"),
         new("passthrough.read", "Read host passthrough devices", "List host PCI and USB devices within node scope.", "node"),
         new("passthrough.manage", "Manage VM passthrough", "Attach or detach PCI and USB passthrough devices (no vGPU).", "node"),
+        new("alerts.read", "Read alerts", "Read threshold alert rules and alert events.", "global"),
+        new("alerts.manage", "Manage alerts", "Create or delete threshold alert rules.", "global"),
         new("vm.write", "Legacy virtual machine writes", "Fixed alias for create, power, delete, configure and resize only.", "node"),
         new("network.bridge.create", "Create bridges", "Create managed bridges.", "node"),
         new("network.bridge.delete", "Delete bridges", "Delete managed bridges.", "node"),
@@ -176,7 +178,7 @@ public static partial class AdminPermissions
 
     public static bool IsGlobal(string permission)
     {
-        return permission is "resources.write" or "audit.read" or "access.manage" or "ipam.manage" or "images.manage";
+        return permission is "resources.write" or "audit.read" or "access.manage" or "ipam.manage" or "images.manage" or "alerts.read" or "alerts.manage";
     }
 
     public static bool Grants(IReadOnlyList<string> permissions, string permission)

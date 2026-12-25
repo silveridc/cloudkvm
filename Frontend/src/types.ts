@@ -387,3 +387,52 @@ export interface VmPassthrough {
     pciAddresses: string[];
     usbVendorProducts: string[];
 }
+export interface AlertRule {
+    id: string;
+    name: string;
+    metric: string;
+    threshold: number;
+    nodeFilter: string;
+    hasWebhook: boolean;
+    enabled: boolean;
+    createdAt: string;
+}
+export interface AlertEvent {
+    id: string;
+    ruleId: string;
+    ruleName: string;
+    nodeName: string;
+    metric: string;
+    observedValue: number;
+    threshold: number;
+    state: string;
+    triggeredAt: string;
+    resolvedAt?: string | null;
+}
+export interface ApiToken {
+    id: string;
+    name: string;
+    prefix: string;
+    permissions: string[];
+    expiresAt: string;
+    lastUsedAt?: string | null;
+    revoked: boolean;
+    createdAt: string;
+}
+export interface IssuedApiToken {
+    token: ApiToken;
+    plainTextToken: string;
+}
+export interface TotpStatus {
+    enabled: boolean;
+    configured: boolean;
+    recoveryCodesRemaining: number;
+}
+export interface TotpSetup {
+    secretBase32: string;
+    otpAuthUri: string;
+}
+export interface TotpEnable {
+    enabled: boolean;
+    recoveryCodes: string[];
+}

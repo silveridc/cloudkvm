@@ -23,7 +23,7 @@ public static class PersistenceRegressionTests
         // The unreachable port proves context construction never opens a connection.
         using ControlDbContext control = new ControlDatabase(_mysql).CreateContext();
         using ClusterDbContext cluster = new ClusterDatabaseClient(_mysql).CreateContext();
-        Assert(control.Model.GetEntityTypes().Count() == 35 && cluster.Model.GetEntityTypes().Count() == 8, "Each service context must own only its service's tables.");
+        Assert(control.Model.GetEntityTypes().Count() == 39 && cluster.Model.GetEntityTypes().Count() == 8, "Each service context must own only its service's tables.");
 
         using ControlDbContext controlWithGuidFormat = new ControlDatabase(_mysql + ";GuidFormat=Char32").CreateContext();
         using ClusterDbContext clusterWithGuidFormat = new ClusterDatabaseClient(_mysql + ";GuidFormat=Char36").CreateContext();
@@ -58,7 +58,7 @@ public static class PersistenceRegressionTests
             foreach (string service in new[] { "Control", "Cluster" })
             {
                 await using DbCommand versions = TestSql.Command(connection, null, $"SELECT COUNT(*) FROM __EFMigrationsHistory_{service}");
-                Assert(Convert.ToInt32(await versions.ExecuteScalarAsync(), CultureInfo.InvariantCulture) == (service == "Control" ? 5 : 1), "Each service must record each EF migration exactly once across concurrent startup and restart.");
+                Assert(Convert.ToInt32(await versions.ExecuteScalarAsync(), CultureInfo.InvariantCulture) == (service == "Control" ? 6 : 1), "Each service must record each EF migration exactly once across concurrent startup and restart.");
             }
 
             await using DbCommand tables = TestSql.Command(connection, null, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name LIKE 'kvm_fm_%'");

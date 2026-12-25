@@ -91,6 +91,16 @@ public sealed class AdminEndpointPermissionCatalog
                 nameof(OperationsController.Pending),
                 nameof(OperationsController.Get));
 
+        catalog.For<OperationsEnhancedController>()
+            .Require(
+                AdminPermissions.Alerts.Read,
+                nameof(OperationsEnhancedController.ListAlertRules),
+                nameof(OperationsEnhancedController.ListAlertEvents))
+            .Require(
+                AdminPermissions.Alerts.Manage,
+                nameof(OperationsEnhancedController.CreateAlertRule),
+                nameof(OperationsEnhancedController.DeleteAlertRule));
+
         catalog.For<ProvisioningController>()
             .Require(AdminPermissions.VirtualMachines.Read, nameof(ProvisioningController.Get), nameof(ProvisioningController.Reconcile))
             .Require(AdminPermissions.VirtualMachines.Create, nameof(ProvisioningController.Terminate));

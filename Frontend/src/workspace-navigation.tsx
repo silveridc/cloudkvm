@@ -14,11 +14,11 @@ export interface WorkspaceNavigationGroup {
 
 export const pagePermissions: Record<string, string> = {
     overview: 'nodes.read', 'virtual-machines': 'vm.read', networks: 'network.read', 'ha-passthrough': 'vm.read', storage: 'storage.read', operations: 'operation.read',
-    regions: 'resources.write', 'node-groups': 'resources.write', nodes: 'nodes.read', images: 'images.read', ipam: 'ipam.read', administrators: 'access.manage', audit: 'audit.read',
+    regions: 'resources.write', 'node-groups': 'resources.write', nodes: 'nodes.read', images: 'images.read', ipam: 'ipam.read', administrators: 'access.manage', audit: 'audit.read', 'ops-security': 'alerts.read',
 };
 
 // Visual grouping must not change the first permitted page for a scoped session.
-export const workspaceLandingOrder = ['overview', 'virtual-machines', 'networks', 'operations', 'regions', 'node-groups', 'nodes', 'ipam', 'images', 'storage', 'ha-passthrough', 'administrators', 'audit'];
+export const workspaceLandingOrder = ['overview', 'virtual-machines', 'networks', 'operations', 'regions', 'node-groups', 'nodes', 'ipam', 'images', 'storage', 'ha-passthrough', 'administrators', 'audit', 'ops-security'];
 
 export const workspaceNavigation: WorkspaceNavigationGroup[] = [
     { label: '工作台', items: [
@@ -41,5 +41,6 @@ export const workspaceNavigation: WorkspaceNavigationGroup[] = [
     { label: '系统管理', items: [
         { id: 'administrators', label: '用户与权限', icon: <IconSafeStroked /> },
         { id: 'audit', label: '审计日志', icon: <IconArticle /> },
+        { id: 'ops-security', label: '告警与令牌', icon: <IconSafeStroked /> },
     ] },
 ];
