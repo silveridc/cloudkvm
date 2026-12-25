@@ -100,6 +100,7 @@ body[theme-mode='dark'] .console-workspace {
     .console-workspace.is-collapsed .topbar-brand-slot { width: auto; }
     .console-workspace.is-collapsed .topbar-brand-slot .brand > div { display: none; }
     .console-workspace.is-collapsed .nav-item { padding-inline: 0; justify-content: center; }
+    .console-workspace.is-collapsed .nav-item > .nav-item-icon { display: inline-flex; }
     .console-workspace.is-collapsed .nav-item > span:not(.nav-item-icon) { display: none; }
     .console-workspace.is-collapsed .nav-item.active::before { display: none; }
     .console-workspace.is-collapsed .nav-group-divider { margin: 8px 8px; }
