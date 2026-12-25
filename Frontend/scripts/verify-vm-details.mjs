@@ -12,7 +12,7 @@ const stamp = '2026-12-23T00:00:00Z';
 const baseVm = { nodeId, name: 'web-01', uuid: '11111111-1111-4111-8111-111111111111', state: 'running', id: 1, memoryMiB: 4096, virtualCpuCount: 2, persistent: true, metadata: { displayName: '详情测试', notes: '初始备注', revision: 0 } };
 const actor = { id: '1'.repeat(32), userName: 'details-fixture', displayName: '详情管理员', role: 'administrator', roleRevision: 0, allNodes: true, nodes: [], allImageVersions: true, imageVersionIds: [], allIpPools: true, ipPoolIds: [], permissions: ['nodes.read', 'vm.read', 'vm.configure', 'vm.resize', 'vm.metadata.write', 'operation.read'] };
 const baseConfig = { name: baseVm.name, state: 'running', running: true, persistentVirtualCpuCount: 2, persistentMemoryMiB: 4096, liveVirtualCpuCount: 2, liveMemoryMiB: 4096, systemDisk: { target: 'vda', file: '/managed/web-01/disk.qcow2', sizeGiB: 40, canResize: true } };
-const envelope = data => ({ status: 200100, message: '成功', data, time: 0 });
+const envelope = data => ({ code: 200100, message: '成功', data: data ?? {}, time: 0 });
 function deferred() {
     let resolve;
     const promise = new Promise(done => { resolve = done; });
@@ -47,7 +47,7 @@ export async function verifyVmDetails(browser, origin, evidence) {
             const body = request.postData() ? request.postDataJSON() : undefined;
             state.calls.push({ method, path: suffix, body });
             const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope(data)) });
-            const fail = (status, message) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ status: 400100, message, data: null, time: 0 }) });
+            const fail = (status, message) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: 400100, message, data: {}, time: 0 }) });
             if (suffix === '/auth/me') return ok({ actor });
             if (suffix === '/clusters') return ok([{ node: 'node-a', online: true, lastSeen: stamp, virtualMachines: { count: 1 } }]);
             if (suffix === '/resources/nodes') return ok([{ id: nodeId, revision: 0, name: 'node-a', displayName: '详情节点', address: 'https://fixture.invalid', enabled: true, maintenance: false, rpcTokenConfigured: true, createdAt: stamp, updatedAt: stamp }]);

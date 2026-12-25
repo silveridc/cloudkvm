@@ -3,6 +3,7 @@ import { Banner, Button, Checkbox, Input, Select, Tag, TextArea, Toast } from '.
 import { IconCopy, IconKey, IconRefresh, IconSetting, IconShield } from '@douyinfe/semi-icons';
 import type { ApiClient } from '../api';
 import { errorMessage, hasPermission } from '../api';
+import { useI18n } from '../i18n';
 import { getReplicas, getVersions } from '../management-api';
 import type { AdminActor } from '../resource-types';
 import type { AcceptedOperation, Vm } from '../types';
@@ -20,6 +21,7 @@ interface VmLifecycleActionsProps {
 }
 
 export default function VmLifecycleActions({ api, node, vm, actor, canManage, configOnly, onAccepted }: VmLifecycleActionsProps) {
+    const { t } = useI18n();
     const canCredentials = canManage && hasPermission(actor, 'vm.credentials');
     const canRescue = canManage && !configOnly && hasPermission(actor, 'vm.rescue');
     const canReinstall = canManage && !configOnly && !vm.fullAdopted && hasPermission(actor, 'vm.reinstall');
@@ -67,35 +69,35 @@ export default function VmLifecycleActions({ api, node, vm, actor, canManage, co
     return <div className="page-stack">
         <section className="panel">
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconKey aria-hidden="true" /></span>凭据重置（密码 / SSH 公钥）</h2>
+                <h2><span className="panel-title-icon"><IconKey aria-hidden="true" /></span>{t('vmLife.credTitle')}</h2>
             </div>
             <div className="panel-body page-stack">
-                <p className="muted">通过 QEMU Guest Agent 在线重置客户机用户密码或 SSH 公钥。密码不会被记录、缓存或写入审计日志。</p>
+                <p className="muted">{t('vmLife.credDesc')}</p>
                 <div className="table-actions">
-                    <Button theme="solid" icon={<IconKey />} disabled={!canCredentials || vm.state !== 'running'} onClick={() => setCredOpen(true)}>重置密码 / SSH 公钥</Button>
-                    {vm.state !== 'running' && <span className="muted">需要虚拟机处于运行状态且 Guest Agent 在线。</span>}
+                    <Button theme="solid" icon={<IconKey />} disabled={!canCredentials || vm.state !== 'running'} onClick={() => setCredOpen(true)}>{t('vmLife.credBtn')}</Button>
+                    {vm.state !== 'running' && <span className="muted">{t('vmLife.credRunningHint')}</span>}
                 </div>
             </div>
         </section>
 
         <section className="panel">
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconShield aria-hidden="true" /></span>救援模式</h2>
+                <h2><span className="panel-title-icon"><IconShield aria-hidden="true" /></span>{t('vmLife.rescueTitle')}</h2>
                 {!configOnly && <RefreshButton loading={rescue.loading} onClick={rescue.refresh} />}
             </div>
             <div className="panel-body page-stack">
                 <ErrorNotice message={rescue.error} />
-                {configOnly ? <p className="muted">仅配置接管虚拟机不支持挂载救援 ISO。</p>
+                {configOnly ? <p className="muted">{t('vmLife.rescueConfigOnly')}</p>
                     : rescue.loading && !rescue.data ? <LoadingPanel />
                     : <>
                         <div className="table-actions">
-                            <Tag color={rescue.data?.enabled ? 'orange' : 'green'}>{rescue.data?.enabled ? '处于救援模式' : '正常启动模式'}</Tag>
+                            <Tag color={rescue.data?.enabled ? 'orange' : 'green'}>{t(rescue.data?.enabled ? 'vmLife.rescueOn' : 'vmLife.rescueOff')}</Tag>
                             {rescue.data?.isoPath && <span className="mono muted">{rescue.data.isoPath}</span>}
                         </div>
-                        <p className="muted">进入救援模式会挂载节点配置的只读救援 ISO 并调整启动顺序；退出时自动还原原始启动配置。</p>
+                        <p className="muted">{t('vmLife.rescueDesc')}</p>
                         <div className="table-actions">
                             <Button theme={rescue.data?.enabled ? 'solid' : 'light'} disabled={!canRescue} onClick={() => setRescueOpen(true)}>
-                                {rescue.data?.enabled ? '退出救援模式' : '进入救援模式'}
+                                {t(rescue.data?.enabled ? 'vmLife.rescueExit' : 'vmLife.rescueEnter')}
                             </Button>
                         </div>
                     </>}
@@ -104,21 +106,21 @@ export default function VmLifecycleActions({ api, node, vm, actor, canManage, co
 
         <section className="panel">
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconRefresh aria-hidden="true" /></span>重装系统</h2>
+                <h2><span className="panel-title-icon"><IconRefresh aria-hidden="true" /></span>{t('vmLife.reinstallTitle')}</h2>
             </div>
             <div className="panel-body page-stack">
-                <p className="muted">使用节点上的 Ready 镜像重建系统盘并重新生成 Cloud-Init，保留原 UUID、MAC、网桥与 IP 绑定。删除保护开启时禁止重装。</p>
-                {vm.fullAdopted && <Banner type="info" fullMode={false} closeIcon={null} description="完全接管虚拟机当前不支持重装系统，仅原生受管虚拟机可重建系统盘。" />}
-                {configOnly && <Banner type="info" fullMode={false} closeIcon={null} description="仅配置接管虚拟机不支持重装系统。" />}
+                <p className="muted">{t('vmLife.reinstallDesc')}</p>
+                {vm.fullAdopted && <Banner type="info" fullMode={false} closeIcon={null} description={t('vmLife.reinstallAdopted')} />}
+                {configOnly && <Banner type="info" fullMode={false} closeIcon={null} description={t('vmLife.reinstallConfigOnly')} />}
                 <div className="table-actions">
-                    <Button type="danger" icon={<IconRefresh />} disabled={!canReinstall} onClick={() => setReinstallOpen(true)}>重装系统</Button>
+                    <Button type="danger" icon={<IconRefresh />} disabled={!canReinstall} onClick={() => setReinstallOpen(true)}>{t('vmLife.reinstallTitle')}</Button>
                 </div>
             </div>
         </section>
 
         <section className="panel">
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconSetting aria-hidden="true" /></span>启动与硬件选项</h2>
+                <h2><span className="panel-title-icon"><IconSetting aria-hidden="true" /></span>{t('vmLife.hwTitle')}</h2>
                 <RefreshButton loading={hardware.loading} onClick={hardware.refresh} />
             </div>
             <div className="panel-body page-stack">
@@ -126,31 +128,31 @@ export default function VmLifecycleActions({ api, node, vm, actor, canManage, co
                 {hardware.loading && !hardware.data ? <LoadingPanel />
                     : hardware.data ? <>
                         <dl className="detail-grid">
-                            <div><dt>启动顺序</dt><dd className="mono">{hardware.data.bootOrder.join(' → ')}</dd></div>
-                            <div><dt>机型 / BIOS</dt><dd>{hardware.data.machineType.toUpperCase()} / {hardware.data.bios === 'ovmf' ? 'OVMF (UEFI)' : 'SeaBIOS'}</dd></div>
-                            <div><dt>CPU 模式</dt><dd className="mono">{hardware.data.cpuMode}{hardware.data.cpuModel ? ` (${hardware.data.cpuModel})` : ''}</dd></div>
-                            <div><dt>模板状态</dt><dd><Tag color={hardware.data.isTemplate ? 'purple' : 'grey'}>{hardware.data.isTemplate ? '受管模板（禁止启动）' : '普通虚拟机'}</Tag></dd></div>
+                            <div><dt>{t('vmLife.bootOrder')}</dt><dd className="mono">{hardware.data.bootOrder.join(' → ')}</dd></div>
+                            <div><dt>{t('vmLife.machineBios')}</dt><dd>{hardware.data.machineType.toUpperCase()} / {hardware.data.bios === 'ovmf' ? 'OVMF (UEFI)' : 'SeaBIOS'}</dd></div>
+                            <div><dt>{t('vmLife.cpuMode')}</dt><dd className="mono">{hardware.data.cpuMode}{hardware.data.cpuModel ? ` (${hardware.data.cpuModel})` : ''}</dd></div>
+                            <div><dt>{t('vmLife.templateState')}</dt><dd><Tag color={hardware.data.isTemplate ? 'purple' : 'grey'}>{t(hardware.data.isTemplate ? 'vmLife.isTemplateTag' : 'vmLife.normalVmTag')}</Tag></dd></div>
                         </dl>
                         <div className="table-actions">
-                            <Button disabled={!canConfigure} onClick={() => setHwOpen(true)}>编辑硬件与启动顺序</Button>
-                            <Button disabled={!canConfigure || vm.fullAdopted} onClick={() => setCloudInitOpen(true)}>更新 Cloud-Init</Button>
+                            <Button disabled={!canConfigure} onClick={() => setHwOpen(true)}>{t('vmLife.editHwBtn')}</Button>
+                            <Button disabled={!canConfigure || vm.fullAdopted} onClick={() => setCloudInitOpen(true)}>{t('vmLife.updateCiBtn')}</Button>
                         </div>
-                    </> : <p className="muted">暂未获取到硬件选项。</p>}
+                    </> : <p className="muted">{t('vmLife.hwMissing')}</p>}
             </div>
         </section>
 
         <section className="panel">
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconCopy aria-hidden="true" /></span>模板与克隆</h2>
+                <h2><span className="panel-title-icon"><IconCopy aria-hidden="true" /></span>{t('vmLife.tplTitle')}</h2>
             </div>
             <div className="panel-body page-stack">
                 <ErrorNotice message={templateError} />
-                <p className="muted">将已关机的原生受管虚拟机转为模板后禁止误启动；可基于模板创建链接克隆（共享只读底座），或对普通已关机 VM 创建完整克隆。</p>
+                <p className="muted">{t('vmLife.tplDesc')}</p>
                 <div className="table-actions">
                     <Button disabled={!canConfigure || vm.fullAdopted || vm.state !== 'shutoff' || Boolean(hardware.data?.isTemplate)} loading={templateBusy} onClick={() => { void markAsTemplate(); }}>
-                        {hardware.data?.isTemplate ? '已是模板' : '转为模板'}
+                        {t(hardware.data?.isTemplate ? 'vmLife.alreadyTemplate' : 'vmLife.toTemplate')}
                     </Button>
-                    <Button theme="solid" icon={<IconCopy />} disabled={!canCreate || vm.state !== 'shutoff'} onClick={() => setCloneOpen(true)}>克隆虚拟机</Button>
+                    <Button theme="solid" icon={<IconCopy />} disabled={!canCreate || vm.state !== 'shutoff'} onClick={() => setCloneOpen(true)}>{t('vmLife.cloneBtn')}</Button>
                 </div>
             </div>
         </section>
@@ -165,6 +167,7 @@ export default function VmLifecycleActions({ api, node, vm, actor, canManage, co
 }
 
 function CredentialsDialog({ api, node, vm, onCancel }: { api: ApiClient; node: string; vm: Vm; onCancel: () => void }) {
+    const { t } = useI18n();
     const [userName, setUserName] = useState('root');
     const [password, setPassword] = useState('');
     const [sshKeys, setSshKeys] = useState('');
@@ -176,7 +179,7 @@ function CredentialsDialog({ api, node, vm, onCancel }: { api: ApiClient; node: 
         if (sending.current) return;
         const keys = sshKeys.split('\n').map(line => line.trim()).filter(Boolean);
         if (!password && keys.length === 0) {
-            setError('请输入新密码或至少一个 SSH 公钥。');
+            setError(t('vmLife.credInputRequired'));
             return;
         }
         sending.current = true;
@@ -191,10 +194,10 @@ function CredentialsDialog({ api, node, vm, onCancel }: { api: ApiClient; node: 
             });
             setPassword('');
             if (reply.guestAgent !== 'online') {
-                setError(`客户机 Guest Agent 当前状态为 ${reply.guestAgent}，未能完成凭据重置。`);
+                setError(t('vmLife.credAgentOffline', { state: reply.guestAgent }));
                 return;
             }
-            Toast.success(`已重置凭据（密码：${reply.passwordApplied ? '已更新' : '未变更'}，SSH 公钥：${reply.sshKeysApplied ? '已更新' : '未变更'}）。`);
+            Toast.success(t('vmLife.credUpdated', { pwd: t(reply.passwordApplied ? 'vmLife.applied' : 'vmLife.unchanged'), ssh: t(reply.sshKeysApplied ? 'vmLife.applied' : 'vmLife.unchanged') }));
             onCancel();
         } catch (reason) {
             setError(errorMessage(reason));
@@ -204,15 +207,16 @@ function CredentialsDialog({ api, node, vm, onCancel }: { api: ApiClient; node: 
         }
     }
 
-    return <ActionDialog visible title={`重置凭据 · ${vm.name}`} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText="确认重置">
-        <Banner type="info" fullMode={false} closeIcon={null} description="新密码仅通过内存透传至 Guest Agent，不会持久化到数据库、Redis 或审计日志。" />
-        <Field label="客户机用户名" htmlFor="cred-user"><Input id="cred-user" value={userName} disabled={busy} onChange={setUserName} placeholder="root" autoComplete="off" /></Field>
-        <Field label="新密码（可选，8–256 位）" htmlFor="cred-password"><Input id="cred-password" mode="password" value={password} disabled={busy} onChange={setPassword} autoComplete="new-password" placeholder="留空则不修改密码" /></Field>
-        <Field label="SSH 公钥（可选，每行一个）" htmlFor="cred-ssh"><TextArea id="cred-ssh" rows={3} value={sshKeys} disabled={busy} onChange={setSshKeys} placeholder="ssh-ed25519 AAAA..." /></Field>
+    return <ActionDialog visible title={t('vmLife.credDialogTitle', { name: vm.name })} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText={t('vmLife.credDialogSubmit')}>
+        <Banner type="info" fullMode={false} closeIcon={null} description={t('vmLife.credDialogHint')} />
+        <Field label={t('vmLife.credUserLabel')} htmlFor="cred-user"><Input id="cred-user" value={userName} disabled={busy} onChange={setUserName} placeholder="root" autoComplete="off" /></Field>
+        <Field label={t('vmLife.credPwdLabel')} htmlFor="cred-password"><Input id="cred-password" mode="password" value={password} disabled={busy} onChange={setPassword} autoComplete="new-password" placeholder={t('vmLife.credPwdPlaceholder')} /></Field>
+        <Field label={t('vmLife.credSshLabel')} htmlFor="cred-ssh"><TextArea id="cred-ssh" rows={3} value={sshKeys} disabled={busy} onChange={setSshKeys} placeholder="ssh-ed25519 AAAA..." /></Field>
     </ActionDialog>;
 }
 
 function RescueDialog({ api, node, vm, currentEnabled, onCancel, onAccepted }: { api: ApiClient; node: string; vm: Vm; currentEnabled: boolean; onCancel: () => void; onAccepted: (reply: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const enable = !currentEnabled;
     const [reboot, setReboot] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -238,13 +242,14 @@ function RescueDialog({ api, node, vm, currentEnabled, onCancel, onAccepted }: {
         }
     }
 
-    return <ActionDialog visible title={`${enable ? '进入' : '退出'}救援模式 · ${vm.name}`} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText={enable ? '进入救援模式' : '退出救援模式'}>
-        <Banner type={enable ? 'warning' : 'info'} fullMode={false} closeIcon={null} description={enable ? '将挂载只读救援 ISO 并将启动项调整为光驱优先。若勾选重启，运行中的虚拟机将冷重启以立即生效。' : '将卸载救援 ISO 并还原原始启动顺序。'} />
-        <Checkbox checked={reboot} disabled={busy} onChange={event => setReboot(Boolean(event.target.checked))}>若正在运行，立即冷重启使配置生效</Checkbox>
+    return <ActionDialog visible title={t(enable ? 'vmLife.rescueDialogEnterTitle' : 'vmLife.rescueDialogExitTitle', { name: vm.name })} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText={t(enable ? 'vmLife.rescueEnter' : 'vmLife.rescueExit')}>
+        <Banner type={enable ? 'warning' : 'info'} fullMode={false} closeIcon={null} description={t(enable ? 'vmLife.rescueDialogEnterWarn' : 'vmLife.rescueDialogExitWarn')} />
+        <Checkbox checked={reboot} disabled={busy} onChange={event => setReboot(Boolean(event.target.checked))}>{t('vmLife.rescueRebootCheck')}</Checkbox>
     </ActionDialog>;
 }
 
 function ReinstallDialog({ api, node, vm, actor, onCancel, onAccepted }: { api: ApiClient; node: string; vm: Vm; actor: AdminActor; onCancel: () => void; onAccepted: (reply: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const canReadImages = hasPermission(actor, 'images.read');
     const loadCatalog = useCallback(async (signal: AbortSignal) => {
         const versions = await getVersions(api, signal);
@@ -268,10 +273,10 @@ function ReinstallDialog({ api, node, vm, actor, onCancel, onAccepted }: { api: 
 
     async function submit() {
         if (sending.current) return;
-        if (confirmation !== vm.name) { setError('输入的名称不匹配，请输入完整虚拟机技术名。'); return; }
+        if (confirmation !== vm.name) { setError(t('vmLife.reinstallNameMismatch')); return; }
         const keys = sshKeys.split('\n').map(line => line.trim()).filter(Boolean);
-        if (!imageVersionId.trim()) { setError('请选择目标镜像版本。'); return; }
-        if (!keys.length) { setError('请至少提供一个 SSH 公钥。'); return; }
+        if (!imageVersionId.trim()) { setError(t('vmLife.reinstallSelectImage')); return; }
+        if (!keys.length) { setError(t('vmLife.reinstallSshRequired')); return; }
         sending.current = true;
         setBusy(true);
         setError('');
@@ -295,23 +300,24 @@ function ReinstallDialog({ api, node, vm, actor, onCancel, onAccepted }: { api: 
         }
     }
 
-    return <ActionDialog visible title={`重装系统 · ${vm.name}`} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText="确认重装" danger>
-        <Banner type="danger" fullMode={false} closeIcon={null} description="重装会重建系统盘并清空盘内全部数据；原 UUID、MAC 地址、网桥及 IP 绑定将保留。" />
+    return <ActionDialog visible title={t('vmLife.reinstallDialogTitle', { name: vm.name })} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText={t('vmLife.reinstallDialogSubmit')} danger>
+        <Banner type="danger" fullMode={false} closeIcon={null} description={t('vmLife.reinstallBanner')} />
         {canReadImages
-            ? <Field label="目标镜像版本" htmlFor="reinstall-image"><Select id="reinstall-image" style={{ width: '100%' }} value={imageVersionId || undefined} disabled={busy || catalog.loading} placeholder={catalog.loading ? '正在加载镜像…' : '选择节点 Ready 镜像'} optionList={(catalog.data || []).map(image => ({ label: `${image.name} · ${image.versionId.slice(0, 8)}`, value: image.versionId }))} onChange={value => setImageVersionId(String(value))} /></Field>
-            : <Field label="镜像版本 ID" htmlFor="reinstall-image-id"><Input id="reinstall-image-id" value={imageVersionId} disabled={busy} onChange={setImageVersionId} /></Field>}
-        <Field label="Cloud-Init 登录用户" htmlFor="reinstall-user"><Input id="reinstall-user" value={userName} disabled={busy} onChange={setUserName} /></Field>
-        <Field label="SSH 公钥（每行一个）" htmlFor="reinstall-ssh"><TextArea id="reinstall-ssh" rows={3} value={sshKeys} disabled={busy} onChange={setSshKeys} placeholder="ssh-ed25519 AAAA..." /></Field>
+            ? <Field label={t('vmLife.reinstallImageLabel')} htmlFor="reinstall-image"><Select id="reinstall-image" style={{ width: '100%' }} value={imageVersionId || undefined} disabled={busy || catalog.loading} placeholder={t(catalog.loading ? 'vmLife.reinstallImageLoading' : 'vmLife.reinstallImagePlaceholder')} optionList={(catalog.data || []).map(image => ({ label: `${image.name} · ${image.versionId.slice(0, 8)}`, value: image.versionId }))} onChange={value => setImageVersionId(String(value))} /></Field>
+            : <Field label={t('vmLife.reinstallImageIdLabel')} htmlFor="reinstall-image-id"><Input id="reinstall-image-id" value={imageVersionId} disabled={busy} onChange={setImageVersionId} /></Field>}
+        <Field label={t('vmLife.reinstallUserLabel')} htmlFor="reinstall-user"><Input id="reinstall-user" value={userName} disabled={busy} onChange={setUserName} /></Field>
+        <Field label={t('vmLife.reinstallSshLabel')} htmlFor="reinstall-ssh"><TextArea id="reinstall-ssh" rows={3} value={sshKeys} disabled={busy} onChange={setSshKeys} placeholder="ssh-ed25519 AAAA..." /></Field>
         <div className="checkbox-stack">
-            <Checkbox checked={force} disabled={busy} onChange={event => setForce(Boolean(event.target.checked))}>若正在运行，先强制断电</Checkbox>
-            <Checkbox checked={start} disabled={busy} onChange={event => setStart(Boolean(event.target.checked))}>重装完成后自动开机</Checkbox>
-            <Checkbox checked={resetNvram} disabled={busy} onChange={event => setResetNvram(Boolean(event.target.checked))}>同时重置 UEFI NVRAM</Checkbox>
+            <Checkbox checked={force} disabled={busy} onChange={event => setForce(Boolean(event.target.checked))}>{t('vmDel.checkForce')}</Checkbox>
+            <Checkbox checked={start} disabled={busy} onChange={event => setStart(Boolean(event.target.checked))}>{t('vmLife.reinstallStartCheck')}</Checkbox>
+            <Checkbox checked={resetNvram} disabled={busy} onChange={event => setResetNvram(Boolean(event.target.checked))}>{t('vmLife.reinstallNvramCheck')}</Checkbox>
         </div>
-        <Field label={`输入 ${vm.name} 以确认重装`} htmlFor="reinstall-confirm"><Input id="reinstall-confirm" value={confirmation} disabled={busy} onChange={setConfirmation} autoComplete="off" /></Field>
+        <Field label={t('vmLife.reinstallConfirmLabel', { name: vm.name })} htmlFor="reinstall-confirm"><Input id="reinstall-confirm" value={confirmation} disabled={busy} onChange={setConfirmation} autoComplete="off" /></Field>
     </ActionDialog>;
 }
 
 function HardwareDialog({ api, node, vm, current, onCancel, onSaved }: { api: ApiClient; node: string; vm: Vm; current: import('../types').VmHardwareOptions; onCancel: () => void; onSaved: () => void }) {
+    const { t } = useI18n();
     const [bootOrder, setBootOrder] = useState(current.bootOrder.join(','));
     const [machineType, setMachineType] = useState(current.machineType);
     const [bios, setBios] = useState(current.bios);
@@ -335,7 +341,7 @@ function HardwareDialog({ api, node, vm, current, onCancel, onSaved }: { api: Ap
                 cpuMode,
                 ...(cpuMode === 'custom' ? { cpuModel: cpuModel.trim() } : {}),
             });
-            Toast.success('硬件与启动选项已更新，冷重启后生效。');
+            Toast.success(t('vmLife.hwUpdated'));
             onSaved();
         } catch (reason) {
             setError(errorMessage(reason));
@@ -344,18 +350,19 @@ function HardwareDialog({ api, node, vm, current, onCancel, onSaved }: { api: Ap
         }
     }
 
-    return <ActionDialog visible title={`启动与硬件选项 · ${vm.name}`} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText="保存配置">
-        <Field label="启动顺序（逗号分隔：hd, cdrom, network）" htmlFor="hw-boot"><Input id="hw-boot" value={bootOrder} disabled={busy} onChange={setBootOrder} placeholder="hd,cdrom,network" /></Field>
+    return <ActionDialog visible title={t('vmLife.hwDialogTitle', { name: vm.name })} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText={t('vmDetail.cfgSave')}>
+        <Field label={t('vmLife.hwBootLabel')} htmlFor="hw-boot"><Input id="hw-boot" value={bootOrder} disabled={busy} onChange={setBootOrder} placeholder="hd,cdrom,network" /></Field>
         <div className="form-grid">
-            <Field label="机型" htmlFor="hw-machine"><Select id="hw-machine" style={{ width: '100%' }} value={machineType} disabled={busy} onChange={value => setMachineType(String(value))} optionList={[{ label: 'q35（推荐）', value: 'q35' }, { label: 'pc (i440fx)', value: 'pc' }]} /></Field>
-            <Field label="BIOS 固件" htmlFor="hw-bios"><Select id="hw-bios" style={{ width: '100%' }} value={bios} disabled={busy} onChange={value => setBios(String(value))} optionList={[{ label: 'OVMF (UEFI)', value: 'ovmf' }, { label: 'SeaBIOS', value: 'seabios' }]} /></Field>
+            <Field label={t('vmLife.hwMachineLabel')} htmlFor="hw-machine"><Select id="hw-machine" style={{ width: '100%' }} value={machineType} disabled={busy} onChange={value => setMachineType(String(value))} optionList={[{ label: t('vmLife.hwQ35'), value: 'q35' }, { label: 'pc (i440fx)', value: 'pc' }]} /></Field>
+            <Field label={t('vmLife.hwBiosLabel')} htmlFor="hw-bios"><Select id="hw-bios" style={{ width: '100%' }} value={bios} disabled={busy} onChange={value => setBios(String(value))} optionList={[{ label: 'OVMF (UEFI)', value: 'ovmf' }, { label: 'SeaBIOS', value: 'seabios' }]} /></Field>
         </div>
-        <Field label="CPU 模式" htmlFor="hw-cpu-mode"><Select id="hw-cpu-mode" style={{ width: '100%' }} value={cpuMode} disabled={busy} onChange={value => setCpuMode(String(value))} optionList={[{ label: 'host-passthrough', value: 'host-passthrough' }, { label: 'host-model', value: 'host-model' }, { label: 'custom（指定型号）', value: 'custom' }]} /></Field>
-        {cpuMode === 'custom' && <Field label="CPU 型号" htmlFor="hw-cpu-model"><Input id="hw-cpu-model" value={cpuModel} disabled={busy} onChange={setCpuModel} placeholder="例如 Skylake-Server" /></Field>}
+        <Field label={t('vmLife.hwCpuModeLabel')} htmlFor="hw-cpu-mode"><Select id="hw-cpu-mode" style={{ width: '100%' }} value={cpuMode} disabled={busy} onChange={value => setCpuMode(String(value))} optionList={[{ label: 'host-passthrough', value: 'host-passthrough' }, { label: 'host-model', value: 'host-model' }, { label: t('vmLife.hwCpuCustom'), value: 'custom' }]} /></Field>
+        {cpuMode === 'custom' && <Field label={t('vmLife.hwCpuModelLabel')} htmlFor="hw-cpu-model"><Input id="hw-cpu-model" value={cpuModel} disabled={busy} onChange={setCpuModel} placeholder="Skylake-Server" /></Field>}
     </ActionDialog>;
 }
 
 function CloneDialog({ api, node, vm, isTemplate, onCancel, onAccepted }: { api: ApiClient; node: string; vm: Vm; isTemplate: boolean; onCancel: () => void; onAccepted: (reply: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const [targetName, setTargetName] = useState(`${vm.name}-clone`);
     const [linked, setLinked] = useState(isTemplate);
     const [bridgeName, setBridgeName] = useState('');
@@ -370,8 +377,8 @@ function CloneDialog({ api, node, vm, isTemplate, onCancel, onAccepted }: { api:
     async function submit() {
         if (sending.current) return;
         const keys = sshKeys.split('\n').map(line => line.trim()).filter(Boolean);
-        if (!targetName.trim()) { setError('请输入目标虚拟机名称。'); return; }
-        if (!keys.length) { setError('请至少提供一个 SSH 公钥。'); return; }
+        if (!targetName.trim()) { setError(t('vmLife.cloneTargetRequired')); return; }
+        if (!keys.length) { setError(t('vmLife.reinstallSshRequired')); return; }
         sending.current = true; setBusy(true); setError('');
         try {
             const body = {
@@ -395,19 +402,20 @@ function CloneDialog({ api, node, vm, isTemplate, onCancel, onAccepted }: { api:
         }
     }
 
-    return <ActionDialog visible title={`克隆虚拟机 · ${vm.name}`} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText="开始克隆">
-        <Field label="目标虚拟机名称" htmlFor="clone-target"><Input id="clone-target" value={targetName} disabled={busy} onChange={setTargetName} /></Field>
-        <Field label="网桥（留空继承源虚拟机网桥）" htmlFor="clone-bridge"><Input id="clone-bridge" value={bridgeName} disabled={busy} onChange={setBridgeName} placeholder="留空自动继承" /></Field>
-        <Field label="Cloud-Init 用户" htmlFor="clone-user"><Input id="clone-user" value={userName} disabled={busy} onChange={setUserName} /></Field>
-        <Field label="SSH 公钥（每行一个）" htmlFor="clone-ssh"><TextArea id="clone-ssh" rows={3} value={sshKeys} disabled={busy} onChange={setSshKeys} placeholder="ssh-ed25519 AAAA..." /></Field>
+    return <ActionDialog visible title={t('vmLife.cloneDialogTitle', { name: vm.name })} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText={t('vmLife.cloneDialogSubmit')}>
+        <Field label={t('vmLife.cloneTargetLabel')} htmlFor="clone-target"><Input id="clone-target" value={targetName} disabled={busy} onChange={setTargetName} /></Field>
+        <Field label={t('vmLife.cloneBridgeLabel')} htmlFor="clone-bridge"><Input id="clone-bridge" value={bridgeName} disabled={busy} onChange={setBridgeName} placeholder={t('vmLife.cloneBridgePlaceholder')} /></Field>
+        <Field label={t('vmLife.cloneUserLabel')} htmlFor="clone-user"><Input id="clone-user" value={userName} disabled={busy} onChange={setUserName} /></Field>
+        <Field label={t('vmLife.reinstallSshLabel')} htmlFor="clone-ssh"><TextArea id="clone-ssh" rows={3} value={sshKeys} disabled={busy} onChange={setSshKeys} placeholder="ssh-ed25519 AAAA..." /></Field>
         <div className="checkbox-stack">
-            <Checkbox checked={linked} disabled={busy || !isTemplate} onChange={event => setLinked(Boolean(event.target.checked))}>链接克隆（仅源为受管模板时可用）</Checkbox>
-            <Checkbox checked={start} disabled={busy} onChange={event => setStart(Boolean(event.target.checked))}>克隆完成后立即启动</Checkbox>
+            <Checkbox checked={linked} disabled={busy || !isTemplate} onChange={event => setLinked(Boolean(event.target.checked))}>{t('vmLife.cloneLinkedCheck')}</Checkbox>
+            <Checkbox checked={start} disabled={busy} onChange={event => setStart(Boolean(event.target.checked))}>{t('vmLife.cloneStartCheck')}</Checkbox>
         </div>
     </ActionDialog>;
 }
 
 function CloudInitDialog({ api, node, vm, onCancel, onSaved }: { api: ApiClient; node: string; vm: Vm; onCancel: () => void; onSaved: () => void }) {
+    const { t } = useI18n();
     const [userName, setUserName] = useState('cloud');
     const [sshKeys, setSshKeys] = useState('');
     const [ipv4Address, setIpv4Address] = useState('dhcp');
@@ -421,7 +429,7 @@ function CloudInitDialog({ api, node, vm, onCancel, onSaved }: { api: ApiClient;
     async function submit() {
         if (sending.current) return;
         const keys = sshKeys.split('\n').map(line => line.trim()).filter(Boolean);
-        if (!keys.length) { setError('请至少提供一个 SSH 公钥。'); return; }
+        if (!keys.length) { setError(t('vmLife.reinstallSshRequired')); return; }
         sending.current = true; setBusy(true); setError('');
         try {
             await api.updateCloudInit(node, vm.name, {
@@ -435,7 +443,7 @@ function CloudInitDialog({ api, node, vm, onCancel, onSaved }: { api: ApiClient;
                     searchDomain: searchDomain.trim(),
                 },
             });
-            Toast.success('Cloud-Init seed ISO 已重新生成。');
+            Toast.success(t('vmLife.ciUpdated'));
             onSaved();
         } catch (reason) {
             setError(errorMessage(reason));
@@ -444,14 +452,14 @@ function CloudInitDialog({ api, node, vm, onCancel, onSaved }: { api: ApiClient;
         }
     }
 
-    return <ActionDialog visible title={`更新 Cloud-Init · ${vm.name}`} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText="重新生成 Seed">
-        <Field label="登录用户" htmlFor="ci-user"><Input id="ci-user" value={userName} disabled={busy} onChange={setUserName} /></Field>
-        <Field label="IPv4（dhcp 或 CIDR）" htmlFor="ci-ip"><Input id="ci-ip" value={ipv4Address} disabled={busy} onChange={setIpv4Address} /></Field>
+    return <ActionDialog visible title={t('vmLife.ciDialogTitle', { name: vm.name })} busy={busy} error={error} onCancel={onCancel} onSubmit={() => { void submit(); }} submitText={t('vmLife.ciDialogSubmit')}>
+        <Field label={t('vmCreate.fieldUser')} htmlFor="ci-user"><Input id="ci-user" value={userName} disabled={busy} onChange={setUserName} /></Field>
+        <Field label={t('vmLife.ciIpLabel')} htmlFor="ci-ip"><Input id="ci-ip" value={ipv4Address} disabled={busy} onChange={setIpv4Address} /></Field>
         <div className="form-grid">
-            <Field label="网关（可选）" htmlFor="ci-gw"><Input id="ci-gw" value={ipv4Gateway} disabled={busy} onChange={setIpv4Gateway} /></Field>
-            <Field label="DNS（逗号分隔，可选）" htmlFor="ci-dns"><Input id="ci-dns" value={dnsServers} disabled={busy} onChange={setDnsServers} /></Field>
+            <Field label={t('vmLife.ciGwLabel')} htmlFor="ci-gw"><Input id="ci-gw" value={ipv4Gateway} disabled={busy} onChange={setIpv4Gateway} /></Field>
+            <Field label={t('vmLife.ciDnsLabel')} htmlFor="ci-dns"><Input id="ci-dns" value={dnsServers} disabled={busy} onChange={setDnsServers} /></Field>
         </div>
-        <Field label="搜索域（可选）" htmlFor="ci-domain"><Input id="ci-domain" value={searchDomain} disabled={busy} onChange={setSearchDomain} /></Field>
-        <Field label="SSH 公钥（每行一个）" htmlFor="ci-ssh"><TextArea id="ci-ssh" rows={3} value={sshKeys} disabled={busy} onChange={setSshKeys} placeholder="ssh-ed25519 AAAA..." /></Field>
+        <Field label={t('vmCreate.fieldDomain')} htmlFor="ci-domain"><Input id="ci-domain" value={searchDomain} disabled={busy} onChange={setSearchDomain} /></Field>
+        <Field label={t('vmLife.reinstallSshLabel')} htmlFor="ci-ssh"><TextArea id="ci-ssh" rows={3} value={sshKeys} disabled={busy} onChange={setSshKeys} placeholder="ssh-ed25519 AAAA..." /></Field>
     </ActionDialog>;
 }

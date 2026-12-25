@@ -133,7 +133,7 @@ const bookmark = {
     grpcStatusCode: 'FailedPrecondition', error: 'Fixture: power request rejected',
 };
 const accepted = { id: 'op-bridge', node: 'node-a', type: 'network.bridge.create', status: 'queued', createdAt: '2026-11-15T12:31:00Z' };
-const encode = data => JSON.stringify({ status: 200100, message: '成功', data, time: 0 });
+const encode = data => JSON.stringify({ code: 200100, message: '成功', data: data ?? {}, time: 0 });
 function check(condition, description) {
     assert.ok(condition, description);
     observations.push(description);
@@ -608,13 +608,13 @@ try {
         const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
         const actor = actors[token];
         requests.push({ method: request.method(), path: url.pathname, query: url.search, body, key: headers['idempotency-key'], actor: actor?.role });
-        const fail = (message, status = 409, data = null) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ status: 411001, message, data, time: 0 }) });
+        const fail = (message, status = 409, data = {}) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: 411001, message, data: data ?? {}, time: 0 }) });
         if (url.pathname === '/api/v1/admin/auth/login') {
             const loginToken = { admin: 'fixture-session', reader: 'reader-session', operator: 'operator-session', power: 'power-session', console: 'console-session', audit: 'audit-session', vmreader: 'vmreader-session' }[body.userName] || '';
-            if (!loginToken || body.password !== 'fixture-passphrase') return fail('认证失败', 401);
+            if (!loginToken || body.password !== 'fixture-passphrase') return fail('Incorrect username or password.', 401);
             return route.fulfill({ contentType: 'application/json', body: encode({ token: loginToken, actor: actors[loginToken], expiresAt: '2026-11-18T00:00:00Z' }) });
         }
-        if (expired || !actor) return fail('认证失败', 401);
+        if (expired || !actor) return fail('Your sign-in session is invalid or expired. Please sign in again.', 401);
         if (url.pathname === '/api/v1/admin/auth/me') return route.fulfill({ contentType: 'application/json', body: encode({ actor, expiresAt: '2026-11-18T00:00:00Z' }) });
         if (url.pathname === '/api/v1/admin/auth/logout') return route.fulfill({ contentType: 'application/json', body: encode(null) });
         const scoped = actor.role !== 'administrator' && !actor.allNodes;
@@ -888,8 +888,8 @@ try {
     await page.getByLabel('用户名', { exact: true }).fill('admin');
     await page.getByLabel('密码', { exact: true }).fill('wrong-password');
     await page.locator('.login-card button[type="submit"]').click();
-    await page.getByText('认证失败', { exact: true }).waitFor();
-    observations.push('Wrong account credentials show an authentication error');
+    await page.getByText('用户名或密码错误', { exact: true }).waitFor();
+    observations.push('Wrong account credentials translate the English backend error into Chinese');
     await page.getByLabel('密码', { exact: true }).fill('fixture-passphrase');
     await page.getByText('在当前标签页保留会话', { exact: true }).click();
     await page.locator('.login-card button[type="submit"]').click();
@@ -1537,6 +1537,20 @@ try {
     await loginAs('admin', true);
     await page.goto(`${origin}/ui/#/overview?node=node-a`);
     await page.getByRole('heading', { name: '基础设施概览', exact: true }).waitFor();
+    check(await page.evaluate(() => document.documentElement.lang) === 'zh-CN', 'Default document language is zh-CN');
+    await page.getByRole('button', { name: '切换语言', exact: true }).click();
+    await page.getByRole('heading', { name: 'Infrastructure Overview', exact: true }).waitFor();
+    check(await page.evaluate(() => document.documentElement.lang) === 'en-US', 'Language toggle updates document.documentElement.lang to en-US');
+    check(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Virtual Machines', exact: true }).count() === 1, 'Sidebar navigation translates to English');
+    const enReqPromise = page.waitForRequest(req => req.url().includes('/api/v1/admin/clusters'));
+    await page.getByRole('button', { name: 'Refresh data' }).first().click();
+    const enReq = await enReqPromise;
+    check(enReq.headers()['accept-language'] === 'en-US', 'API requests send Accept-Language: en-US when switched to English');
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'English overview has no page-wide horizontal overflow');
+    await screenshot('overview-en');
+    await page.getByRole('button', { name: 'Switch language', exact: true }).click();
+    await page.getByRole('heading', { name: '基础设施概览', exact: true }).waitFor();
+    check(await page.evaluate(() => document.documentElement.lang) === 'zh-CN', 'Language toggle switches cleanly back to zh-CN');
     expired = true;
     await page.getByRole('button', { name: '刷新数据' }).first().click();
     await page.locator('.login-card button[type="submit"]').waitFor();

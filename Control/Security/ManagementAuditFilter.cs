@@ -22,7 +22,7 @@ public sealed class ManagementAuditFilter(AuditWriter auditWriter, ILogger<Manag
         AdminActor? actor = AdminIdentity.Get(context.HttpContext);
         if (actor is null)
         {
-            context.Result = ApiResponse.Fail("Permission denied.", ResponseCode.Forbidden, StatusCodes.Status403Forbidden);
+            context.Result = ApiResponse.Result(ResponseCode.Forbidden, "Permission denied.", StatusCodes.Status403Forbidden);
             return;
         }
 
@@ -38,7 +38,7 @@ public sealed class ManagementAuditFilter(AuditWriter auditWriter, ILogger<Manag
         catch (Exception exception)
         {
             logger.LogError(exception, "Unable to record audit start for {Action} on {Target}; host mutation was not started.", action, target);
-            context.Result = ApiResponse.Fail("Audit storage is unavailable.", ResponseCode.ServiceUnavailable, StatusCodes.Status503ServiceUnavailable);
+            context.Result = ApiResponse.Result(ResponseCode.ServiceUnavailable, "Audit storage is unavailable.", StatusCodes.Status503ServiceUnavailable);
             return;
         }
 

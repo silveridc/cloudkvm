@@ -73,7 +73,7 @@ export async function verifyDesignSystem(browser, evidence) {
             if (!url.pathname.startsWith('/api/')) return route.continue();
             if (url.pathname !== '/api/v1/admin/clusters/node-a' || route.request().method() !== 'GET') { errors.push('Unexpected API request'); return route.abort(); }
             hostReads++;
-            return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 200100, message: 'ok', time: 0, data: {
+            return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 200100, message: 'ok', time: 0, data: {
                 node: 'node-a', hostName: 'host-revision-' + hostReads, hypervisorType: 'QEMU', hypervisorVersion: '10.1', libvirtUri: 'qemu:///system', metrics: {},
             } }) });
         });

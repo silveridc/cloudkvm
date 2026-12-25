@@ -93,7 +93,7 @@ public static class AccessRegressionTests
         await filter.OnActionExecutionAsync(context, () =>
         {
             invoked = true;
-            return Task.FromResult(Executed(context, ApiResponse.Success("ok")));
+            return Task.FromResult(Executed(context, ApiResponse.Result(ResponseCode.Success, message: "ok")));
         });
         Assert(!invoked && context.Result is JsonResult { StatusCode: StatusCodes.Status503ServiceUnavailable }, "Audit start failure must return a sanitized 503 before the direct host continuation.");
         Console.WriteLine("PASS access: unavailable audit start prevents direct host mutations");
@@ -246,11 +246,11 @@ public static class AccessRegressionTests
         ManagementAuditFilter filter = new(audit, logger);
         ActionExecutingContext partial = await FilterContextAsync("PUT", "/api/v1/admin/clusters/node-a/vms/vm-a/config", access, root.Token);
         partial.ActionArguments["request"] = new Control.Model.Requests.UpdateVirtualMachineConfigRequest(2, null, true);
-        await filter.OnActionExecutionAsync(partial, () => Task.FromResult(Executed(partial, ApiResponse.Success("ok", new UpdateVirtualMachineConfigResponse(true, false, _responseSecret, 2, 1024, 1, 1024)))));
+        await filter.OnActionExecutionAsync(partial, () => Task.FromResult(Executed(partial, ApiResponse.Result(ResponseCode.Success, new UpdateVirtualMachineConfigResponse(true, false, _responseSecret, 2, 1024, 1, 1024), "ok"))));
         AuditEventResponse entry = (await audit.ListAsync(100)).Single(item => item.CorrelationId == partial.HttpContext.TraceIdentifier && item.Outcome == "partial");
         Assert(entry.Changes?.GetProperty("persistentApplied").GetBoolean() == true && entry.Changes?.GetProperty("liveApplied").GetBoolean() == false, "Partial live configuration results must retain safe persistent/live flags.");
         ActionExecutingContext console = await FilterContextAsync("POST", "/api/v1/admin/clusters/node-a/vms/vm-a/consoles", access, root.Token);
-        JsonResult expected = ApiResponse.Success("ok", new VncConsoleResponse($"/noVNC/#password={_responseSecret}", DateTimeOffset.UtcNow.AddMinutes(1)), StatusCodes.Status200OK);
+        JsonResult expected = ApiResponse.Result(ResponseCode.Success, new VncConsoleResponse($"/noVNC/#password={_responseSecret}", DateTimeOffset.UtcNow.AddMinutes(1)), "ok", StatusCodes.Status200OK);
         ActionExecutedContext executed = Executed(console, expected);
         await filter.OnActionExecutionAsync(console, async () =>
         {

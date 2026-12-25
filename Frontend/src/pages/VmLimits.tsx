@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, errorMessage, type ApiClient } from '../api';
 import { ErrorNotice, Field, LoadingPanel } from '../components';
 import { requireInteger } from '../format';
+import { useI18n } from '../i18n';
 import { getVmLimits, putVmLimits } from '../maintenance-api';
 import { useMaintenanceAbort, useMaintenanceResource } from '../maintenance-hooks';
 import type { VmLimits as Limits, VmLimitsResult, VmLimitsWrite } from '../maintenance-types';
@@ -10,9 +11,9 @@ import type { Vm } from '../types';
 import './maintenance.css';
 
 const fields = [
-    ['inboundMbps', '入站带宽（Mbps）', 1_000_000], ['outboundMbps', '出站带宽（Mbps）', 1_000_000],
-    ['totalBytesPerSecond', '磁盘总吞吐（字节/秒）', 1_125_899_906_842_624], ['readBytesPerSecond', '读取吞吐（字节/秒）', 1_125_899_906_842_624], ['writeBytesPerSecond', '写入吞吐（字节/秒）', 1_125_899_906_842_624],
-    ['totalIops', '磁盘总 IOPS', 1_000_000_000], ['readIops', '读取 IOPS', 1_000_000_000], ['writeIops', '写入 IOPS', 1_000_000_000],
+    ['inboundMbps', 'vmLim.inboundMbps', 1_000_000], ['outboundMbps', 'vmLim.outboundMbps', 1_000_000],
+    ['totalBytesPerSecond', 'vmLim.totalBytesPerSecond', 1_125_899_906_842_624], ['readBytesPerSecond', 'vmLim.readBytesPerSecond', 1_125_899_906_842_624], ['writeBytesPerSecond', 'vmLim.writeBytesPerSecond', 1_125_899_906_842_624],
+    ['totalIops', 'vmLim.totalIops', 1_000_000_000], ['readIops', 'vmLim.readIops', 1_000_000_000], ['writeIops', 'vmLim.writeIops', 1_000_000_000],
 ] as const;
 type LimitKey = typeof fields[number][0];
 type Props = { api: ApiClient; node: string; vm: Vm; canEdit: boolean; configOnly: boolean };
@@ -23,6 +24,7 @@ export default function VmLimits(props: Props) {
 }
 
 function LimitsForm({ api, node, vm, canEdit, configOnly }: Props) {
+    const { t } = useI18n();
     const { name, uuid, nodeId } = vm;
     const load = useCallback((signal: AbortSignal) => getVmLimits(api, node, { name, uuid, nodeId } as Vm, signal), [api, node, name, uuid, nodeId]);
     const resource = useMaintenanceResource(load);
@@ -62,24 +64,24 @@ function LimitsForm({ api, node, vm, canEdit, configOnly }: Props) {
         sending.current = true; setBusy(true); setError(''); setResult(undefined);
         try {
             const request: VmLimitsWrite = { expectedUuid: uuid, revision: value.revision, applyLive };
-            for (const [key, label, max] of fields) {
+            for (const [key, labelKey, max] of fields) {
                 const next = draft[key];
                 if (next === undefined || next === '') continue;
-                request[key] = requireInteger(next, label, 0, max);
+                request[key] = requireInteger(next, t(labelKey), 0, max);
                 if (key === 'inboundMbps' || key === 'outboundMbps') {
-                    if (!currentMac) throw new Error('请选择目标网卡。');
+                    if (!currentMac) throw new Error(t('vmLim.pickNic'));
                     request.interfaceMac = currentMac;
                 } else {
-                    if (!currentDisk) throw new Error('请选择目标磁盘。');
+                    if (!currentDisk) throw new Error(t('vmLim.pickDisk'));
                     request.diskTarget = currentDisk;
                 }
             }
-            if (!request.interfaceMac && !request.diskTarget) throw new Error('请填写至少一个限速值。留空表示保持，0 表示解除对应限速。');
+            if (!request.interfaceMac && !request.diskTarget) throw new Error(t('vmLim.atLeastOne'));
             if (request.interfaceMac && !value.interfaces.some(item => item.interfaceMac === request.interfaceMac)
-                || request.diskTarget && !value.disks.some(item => item.diskTarget === request.diskTarget)) throw new Error('设备身份已变化，请重新读取。');
+                || request.diskTarget && !value.disks.some(item => item.diskTarget === request.diskTarget)) throw new Error(t('vmLim.deviceChanged'));
             const reply = await putVmLimits(api, node, vm, request, abort);
             if (abort.aborted) return;
-            if (reply.limits.agentId !== value.agentId) { setConflict(true); throw new Error('代理身份已变化，请重新读取。'); }
+            if (reply.limits.agentId !== value.agentId) { setConflict(true); throw new Error(t('vmLim.agentChanged')); }
             setResult({ ...reply, requestedLive: request.applyLive }); setBase(reply.limits); setDraft({});
         } catch (reason) {
             if (!abort.aborted) {
@@ -93,49 +95,49 @@ function LimitsForm({ api, node, vm, canEdit, configOnly }: Props) {
         resource.refresh();
     }
     function renderFields(selected: typeof fields[number][]) {
-        return <div className="maintenance-grid">{selected.map(([key, label, max]) => <Field key={key} label={label} htmlFor={'limits-' + key}>
-            <InputNumber id={'limits-' + key} value={draft[key] ?? ''} placeholder="保持当前值" min={0} max={max} precision={0} disabled={disabled} onChange={next => change(key, next)} />
+        return <div className="maintenance-grid">{selected.map(([key, labelKey, max]) => <Field key={key} label={t(labelKey)} htmlFor={'limits-' + key}>
+            <InputNumber id={'limits-' + key} value={draft[key] ?? ''} placeholder={t('vmLim.keepPlaceholder')} min={0} max={max} precision={0} disabled={disabled} onChange={next => change(key, next)} />
         </Field>)}</div>;
     }
-    return <section className="panel maintenance-panel maintenance-form" aria-label="VM 资源限速">
-        <div className="panel-heading"><h2>VM 资源限速</h2></div>
+    return <section className="panel maintenance-panel maintenance-form" aria-label={t('vmLim.title')}>
+        <div className="panel-heading"><h2>{t('vmLim.title')}</h2></div>
         <div className="panel-body page-stack">
             <ErrorNotice message={resource.error || error} />
             {resource.loading ? <LoadingPanel /> : value && <>
-                <p className="maintenance-note maintenance-identity">持久设备配置 · <span className="mono">{value.uuid}</span>。网络为十进制 Mbps，磁盘吞吐为字节/秒；当前值 0 为不限速。</p>
-                {(configOnly || value.configOnly) && <Banner type="info" fullMode={false} closeIcon={null} description="仅配置接管虚拟机不开放限速写入。" />}
-                {!value.interfaces.length && !value.disks.length && <p>没有返回可管理的网卡或磁盘。</p>}
+                <p className="maintenance-note maintenance-identity">{t('vmLim.intro', { uuid: value.uuid })}</p>
+                {(configOnly || value.configOnly) && <Banner type="info" fullMode={false} closeIcon={null} description={t('vmLim.configOnlyBanner')} />}
+                {!value.interfaces.length && !value.disks.length && <p>{t('vmLim.noDevices')}</p>}
                 {result && <Banner className="maintenance-limit-result" type={result.persistentApplied && (!result.requestedLive || result.liveApplied) ? 'success' : 'warning'} fullMode={false} closeIcon={null} description={<div>
-                    <strong>持久限速：{result.persistentApplied ? '已生效' : '未生效'} · 运行限速：{result.liveApplied ? '已生效' : '未应用'}</strong>
-                    <p>{result.liveMessage || (result.requestedLive ? (result.liveApplied ? '运行限速已应用。' : '运行应用未完成；请核对运行状态。') : '本次未请求应用运行限速。')} 持久与运行结果独立；运行应用失败不会回滚已保存的持久限速。</p>
+                    <strong>{t('vmLim.resultHeader', { persistent: result.persistentApplied ? t('vmDetail.applied') : t('vmDetail.notApplied'), live: result.liveApplied ? t('vmDetail.applied') : t('vmDetail.liveNotApplied') })}</strong>
+                    <p>{result.liveMessage || (result.requestedLive ? (result.liveApplied ? t('vmLim.liveOk') : t('vmLim.liveIncomplete')) : t('vmLim.liveSkipped'))}{t('vmLim.resultSuffix')}</p>
                 </div>} />}
-                {writable && <p className="maintenance-note">只提交填写的字段。留空保持当前值；填写 0 解除对应限速。总量与读写分项互斥时，请同时将不用的值设为 0。</p>}
+                {writable && <p className="maintenance-note">{t('vmLim.hint')}</p>}
                 <div className="maintenance-limit-groups">
-                    {value.interfaces.length > 0 && <fieldset className="maintenance-device-group"><legend>网络带宽</legend>
-                        <div className="maintenance-device-values">{value.interfaces.map(item => <div key={item.interfaceMac}><strong className="mono">网卡 {item.interfaceMac}</strong><span>入站 {item.inboundMbps} Mbps / 出站 {item.outboundMbps} Mbps</span></div>)}</div>
+                    {value.interfaces.length > 0 && <fieldset className="maintenance-device-group"><legend>{t('vmLim.netLegend')}</legend>
+                        <div className="maintenance-device-values">{value.interfaces.map(item => <div key={item.interfaceMac}><strong className="mono">{t('vmLim.nicLabel', { mac: item.interfaceMac })}</strong><span>{t('vmLim.nicValues', { inMbps: item.inboundMbps, outMbps: item.outboundMbps })}</span></div>)}</div>
                         {writable && <>
-                            <Field label="目标网卡 MAC" htmlFor="limits-mac" hint={hasNetworkDraft ? '已绑定填写的网络字段；清空网络字段后可切换。' : undefined}>
+                            <Field label={t('vmLim.targetMac')} htmlFor="limits-mac" hint={hasNetworkDraft ? t('vmLim.targetMacHint') : undefined}>
                                 <Select id="limits-mac" value={currentMac} disabled={disabled || hasNetworkDraft} optionList={value.interfaces.map(item => ({ value: item.interfaceMac, label: item.interfaceMac }))} onSelect={next => setMac(String(next))} />
                             </Field>
                             {renderFields(fields.slice(0, 2))}
                         </>}
                     </fieldset>}
-                    {value.disks.length > 0 && <fieldset className="maintenance-device-group"><legend>磁盘 I/O</legend>
-                        <div className="maintenance-device-values">{value.disks.map(item => <div key={item.diskTarget}><strong className="mono">磁盘 {item.diskTarget}</strong><span>吞吐 总 / 读 / 写：{item.totalBytesPerSecond} / {item.readBytesPerSecond} / {item.writeBytesPerSecond} 字节/秒</span><span>IOPS 总 / 读 / 写：{item.totalIops} / {item.readIops} / {item.writeIops}</span></div>)}</div>
+                    {value.disks.length > 0 && <fieldset className="maintenance-device-group"><legend>{t('vmLim.diskLegend')}</legend>
+                        <div className="maintenance-device-values">{value.disks.map(item => <div key={item.diskTarget}><strong className="mono">{t('vmLim.diskLabel', { target: item.diskTarget })}</strong><span>{t('vmLim.diskBpsValues', { total: item.totalBytesPerSecond, read: item.readBytesPerSecond, write: item.writeBytesPerSecond })}</span><span>{t('vmLim.diskIopsValues', { total: item.totalIops, read: item.readIops, write: item.writeIops })}</span></div>)}</div>
                         {writable && <>
-                            <Field label="目标磁盘" htmlFor="limits-disk" hint={hasDiskDraft ? '已绑定填写的磁盘字段；清空磁盘字段后可切换。' : undefined}>
+                            <Field label={t('vmLim.targetDisk')} htmlFor="limits-disk" hint={hasDiskDraft ? t('vmLim.targetDiskHint') : undefined}>
                                 <Select id="limits-disk" value={currentDisk} disabled={disabled || hasDiskDraft} optionList={value.disks.map(item => ({ value: item.diskTarget, label: item.diskTarget }))} onSelect={next => setDisk(String(next))} />
                             </Field>
                             {renderFields(fields.slice(2))}
                         </>}
                     </fieldset>}
                 </div>
-                {writable && <div className="maintenance-live-option"><Checkbox checked={applyLive} disabled={disabled || vm.state !== 'running'} onChange={event => setLive(Boolean(event.target.checked))}>同时尝试应用运行限速</Checkbox><span className="maintenance-note">{vm.state === 'running' ? '仅尝试应用到运行中的设备，结果单独报告。' : '虚拟机未运行，仅更新持久配置。'}</span></div>}
-                {conflict && <Banner type="warning" fullMode={false} closeIcon={null} description="限速版本冲突，已保留草稿。请丢弃并读取最新配置后重新确认。" />}
+                {writable && <div className="maintenance-live-option"><Checkbox checked={applyLive} disabled={disabled || vm.state !== 'running'} onChange={event => setLive(Boolean(event.target.checked))}>{t('vmLim.applyLiveCheck')}</Checkbox><span className="maintenance-note">{vm.state === 'running' ? t('vmLim.applyLiveOn') : t('vmLim.applyLiveOff')}</span></div>}
+                {conflict && <Banner type="warning" fullMode={false} closeIcon={null} description={t('vmLim.conflict')} />}
             </>}
             <div className="maintenance-form-actions">
-                {writable && <Button theme="solid" disabled={disabled} loading={busy} onClick={() => { void save(); }}>保存资源限速</Button>}
-                <Button disabled={busy || resource.loading} onClick={reset}>丢弃草稿并重读限速</Button>
+                {writable && <Button theme="solid" disabled={disabled} loading={busy} onClick={() => { void save(); }}>{t('vmLim.saveBtn')}</Button>}
+                <Button disabled={busy || resource.loading} onClick={reset}>{t('vmLim.discardBtn')}</Button>
             </div>
         </div>
     </section>;

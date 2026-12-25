@@ -4,14 +4,15 @@ using System.Text.Json.Serialization;
 
 namespace Control.Model.Response;
 
-public sealed class Response<T>(int status, string message, T? data = default)
+public sealed class Response<T>(int code, string message, T? data = default)
 {
-    public int Status { get; set; } = status;
+    public int Code { get; set; } = code;
 
     public string Message { get; set; } = message;
 
-    // Keep the data field in JSON even when its value is null.
+    // Always emit the data field, serializing empty/null payloads as {}.
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    [JsonConverter(typeof(NullToEmptyObjectConverterFactory))]
     public T? Data { get; set; } = data;
 
     // Unix seconds, not milliseconds.
@@ -27,43 +28,73 @@ public static class Response
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public static async Task WriteAsync(HttpContext context, string message, ResponseCode status, int httpStatusCode, Action<IHeaderDictionary>? configureHeaders = null)
+    public static async Task WriteAsync(
+        HttpContext context,
+        string message,
+        ResponseCode returnCode,
+        int httpStatusCode,
+        Action<IHeaderDictionary>? configureHeaders = null)
     {
         context.Response.Clear();
         context.Response.StatusCode = httpStatusCode;
         context.Response.ContentType = "application/json; charset=utf-8";
         configureHeaders?.Invoke(context.Response.Headers);
-        await context.Response.WriteAsJsonAsync(new Response<object?>((int)status, message), _jsonOptions);
+        await context.Response.WriteAsJsonAsync(new Response<object?>((int)returnCode, message), _jsonOptions);
     }
 
-    // Specify T for string or integer payloads to distinguish the message and status overloads.
-    public static JsonResult Success<T>(T data, int httpStatusCode = StatusCodes.Status200OK)
+    public static JsonResult Result(
+        ResponseCode returnCode = ResponseCode.Success,
+        string? message = null,
+        int httpStatusCode = StatusCodes.Status200OK)
     {
-        return Success(Resources.Localization.API.success_message, data, httpStatusCode);
+        return Result<object?>(returnCode, null, message, httpStatusCode);
     }
 
-    public static JsonResult Success(int httpStatusCode = StatusCodes.Status200OK)
+    public static JsonResult Result<T>(
+        ResponseCode returnCode,
+        T? data,
+        string? message = null,
+        int httpStatusCode = StatusCodes.Status200OK)
     {
-        return Success(Resources.Localization.API.success_message, httpStatusCode);
+        string resolvedMessage = message ?? (returnCode == ResponseCode.Success
+            ? Resources.Localization.API.success_message
+            : Resources.Localization.API.request_error);
+        return new JsonResult(new Response<T>((int)returnCode, resolvedMessage, data)) { StatusCode = httpStatusCode };
+    }
+}
+
+internal sealed class NullToEmptyObjectConverterFactory : JsonConverterFactory
+{
+    public override bool CanConvert(Type typeToConvert)
+    {
+        return true;
     }
 
-    public static JsonResult Success<T>(string message, T data, int httpStatusCode = StatusCodes.Status200OK)
+    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
     {
-        return new JsonResult(new Response<T>((int)ResponseCode.Success, message, data)) { StatusCode = httpStatusCode };
+        Type converterType = typeof(NullToEmptyObjectConverter<>).MakeGenericType(typeToConvert);
+        return (JsonConverter)Activator.CreateInstance(converterType)!;
+    }
+}
+
+internal sealed class NullToEmptyObjectConverter<TValue> : JsonConverter<TValue>
+{
+    public override bool HandleNull => true;
+
+    public override TValue? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return JsonSerializer.Deserialize<TValue>(ref reader, options);
     }
 
-    public static JsonResult Success(string message, int httpStatusCode = StatusCodes.Status200OK)
+    public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
-        return new JsonResult(new Response<object?>((int)ResponseCode.Success, message)) { StatusCode = httpStatusCode };
-    }
+        if (value is null)
+        {
+            writer.WriteStartObject();
+            writer.WriteEndObject();
+            return;
+        }
 
-    public static JsonResult Fail(string message, ResponseCode status, int httpStatusCode)
-    {
-        return new JsonResult(new Response<object?>((int)status, message)) { StatusCode = httpStatusCode };
-    }
-
-    public static JsonResult Fail<T>(string message, T data, ResponseCode status, int httpStatusCode)
-    {
-        return new JsonResult(new Response<T>((int)status, message, data)) { StatusCode = httpStatusCode };
+        JsonSerializer.Serialize(writer, value, value.GetType(), options);
     }
 }

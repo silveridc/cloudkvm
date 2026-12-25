@@ -10,7 +10,7 @@ public sealed partial class ResourceStore
     public async Task<IReadOnlyDictionary<string, VirtualMachineMetadata>> ReadVmMetadataAsync(string nodeId, IReadOnlyList<string> uuids, CancellationToken cancellationToken = default)
     {
         string id = ValidateNodeId(nodeId);
-        string[] identities = uuids.Select(uuid => ValidateIdentityUuid(uuid, "虚拟机身份")).Distinct(StringComparer.Ordinal).ToArray();
+        string[] identities = uuids.Select(uuid => ValidateIdentityUuid(uuid, "Virtual machine identity")).Distinct(StringComparer.Ordinal).ToArray();
         Dictionary<string, VirtualMachineMetadata> result = new(StringComparer.OrdinalIgnoreCase);
         if (identities.Length == 0)
         {
@@ -39,11 +39,11 @@ public sealed partial class ResourceStore
         string id = ValidateNodeId(nodeId);
         string expectedId = ValidateNodeId(input.NodeId);
         string name = ValidateNodeName(nodeName);
-        string vmUuid = ValidateIdentityUuid(uuid, "虚拟机身份");
-        string expectedUuid = ValidateIdentityUuid(input.Uuid, "虚拟机身份");
+        string vmUuid = ValidateIdentityUuid(uuid, "Virtual machine identity");
+        string expectedUuid = ValidateIdentityUuid(input.Uuid, "Virtual machine identity");
         if (id != expectedId || vmUuid != expectedUuid)
         {
-            throw Conflict("节点或虚拟机身份已变化，请重新加载后再编辑备注。");
+            throw Conflict("Node or virtual machine identity changed. Reload before editing notes.");
         }
 
         string displayName = MetadataText(input.DisplayName, 100, false);
@@ -55,7 +55,7 @@ public sealed partial class ResourceStore
                 NodeResource? node = await FindNodeByIdAsync(context, id, cancellationToken);
                 if (node is null || node.Name != name)
                 {
-                    throw Conflict("节点目录身份已变化，请重新加载后再编辑备注。");
+                    throw Conflict("Node directory identity changed. Reload before editing notes.");
                 }
 
                 VmMetadataRow? beforeRow = await context.VmMetadata.AsNoTracking()
@@ -65,7 +65,7 @@ public sealed partial class ResourceStore
                 {
                     if (input.Revision != 0)
                     {
-                        throw Conflict("虚拟机备注版本已变化，请重新加载后重试。");
+                        throw Conflict("Virtual machine metadata revision changed. Reload and try again.");
                     }
                 }
                 else
@@ -100,7 +100,7 @@ public sealed partial class ResourceStore
                             cancellationToken);
                     if (changed != 1)
                     {
-                        throw Conflict("虚拟机备注版本已变化，请重新加载后重试。");
+                        throw Conflict("Virtual machine metadata revision changed. Reload and try again.");
                     }
                 }
 
@@ -126,7 +126,7 @@ public sealed partial class ResourceStore
 
         if (result.Length > limit || result.Any(character => char.IsControl(character) && (!multiline || character is not ('\n' or '\t'))))
         {
-            throw Invalid($"虚拟机{(multiline ? "备注" : "显示名称")}长度不得超过 {limit}，且不能包含不支持的控制字符。");
+            throw Invalid($"Virtual machine {(multiline ? "notes" : "display name")} must not exceed {limit} characters and must not contain unsupported control characters.");
         }
 
         return result.Trim();

@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { Table, Tag } from '../semi';
 import { IconDisc, IconLayers } from '@douyinfe/semi-icons';
 import type { ApiClient } from '../api';
+import { useI18n } from '../i18n';
 import type { IsoImage, StoragePool } from '../types';
 import { CopyValue } from '../CopyValue';
 import { ErrorNotice, LoadingPanel, RefreshButton, ResourceMeter } from '../components';
@@ -14,6 +15,7 @@ interface StoragePageProps {
 }
 
 export default function StoragePage({ api, node }: StoragePageProps) {
+    const { locale, t } = useI18n();
     const loadPools = useCallback((signal: AbortSignal) => api.storagePools(node, signal), [api, node]);
     const loadIsos = useCallback((signal: AbortSignal) => api.isoImages(node, signal), [api, node]);
     const pools = useResource(loadPools, 30_000, Boolean(node));
@@ -22,15 +24,15 @@ export default function StoragePage({ api, node }: StoragePageProps) {
     return <div className="page-stack">
         <div className="section-heading">
             <div>
-                <h1>存储与 ISO</h1>
-                <p className="muted">节点 {node} 的受管存储池与 ISO 介质库只读视图（支持 Directory 与 LVM-Thin 自动探测）。</p>
+                <h1>{t('storage.title')}</h1>
+                <p className="muted">{t('storage.subtitle', { node })}</p>
             </div>
             <RefreshButton loading={pools.loading || isos.loading} onClick={() => { pools.refresh(); isos.refresh(); }} />
         </div>
 
-        <section className="panel" aria-label="存储池列表">
+        <section className="panel" aria-label={t('storage.ariaPools')}>
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconLayers aria-hidden="true" /></span>存储池</h2>
+                <h2><span className="panel-title-icon"><IconLayers aria-hidden="true" /></span>{t('storage.poolsTitle')}</h2>
             </div>
             <div className="panel-body page-stack">
                 <ErrorNotice message={pools.error} />
@@ -40,45 +42,45 @@ export default function StoragePage({ api, node }: StoragePageProps) {
                         size="small"
                         pagination={false}
                         dataSource={pools.data ?? []}
-                        empty={<span className="muted">暂无可用存储池</span>}
+                        empty={<span className="muted">{t('storage.poolsEmpty')}</span>}
                         scroll={{ x: 760 }}
                         columns={[
                             {
-                                title: '存储池',
+                                title: t('storage.colPool'),
                                 dataIndex: 'name',
                                 render: (name: string) => <strong className="mono">{name}</strong>,
                             },
                             {
-                                title: '类型',
+                                title: t('storage.colKind'),
                                 dataIndex: 'kind',
                                 width: 120,
                                 render: (kind: string) => <Tag size="small" color={kind === 'lvm-thin' ? 'purple' : 'blue'}>{kind === 'lvm-thin' ? 'LVM-Thin' : 'Directory'}</Tag>,
                             },
                             {
-                                title: '路径',
+                                title: t('storage.colPath'),
                                 dataIndex: 'path',
-                                render: (value: string) => value ? <CopyValue value={value} label="存储路径" /> : '—',
+                                render: (value: string) => value ? <CopyValue value={value} label={t('storage.copyPath')} /> : '—',
                             },
                             {
-                                title: '内容类型',
+                                title: t('storage.colContents'),
                                 dataIndex: 'contents',
                                 render: (contents: string[]) => <span className="table-actions">{contents.map(item => <Tag key={item} size="small">{item}</Tag>)}</span>,
                             },
                             {
-                                title: '状态',
+                                title: t('storage.colStatus'),
                                 dataIndex: 'available',
                                 width: 90,
-                                render: (available: boolean) => <Tag size="small" color={available ? 'green' : 'amber'}>{available ? '就绪' : '未创建'}</Tag>,
+                                render: (available: boolean) => <Tag size="small" color={available ? 'green' : 'amber'}>{available ? t('common.available') : t('common.notCreated')}</Tag>,
                             },
                             {
-                                title: '容量使用',
+                                title: t('storage.colUsage'),
                                 key: 'usage',
                                 width: 240,
                                 render: (_: unknown, row: StoragePool) => {
                                     const ratio = usedRatio(row.totalBytes, row.availableBytes);
                                     if (ratio === undefined) return <span className="muted">—</span>;
                                     return <div>
-                                        <ResourceMeter label={`${row.name} 使用率`} ratio={ratio} />
+                                        <ResourceMeter label={t('storage.meterLabel', { name: row.name })} ratio={ratio} />
                                         <small className="muted">{formatBytes((row.totalBytes ?? 0) - (row.availableBytes ?? 0))} / {formatBytes(row.totalBytes)}</small>
                                     </div>;
                                 },
@@ -89,9 +91,9 @@ export default function StoragePage({ api, node }: StoragePageProps) {
             </div>
         </section>
 
-        <section className="panel" aria-label="ISO 镜像库">
+        <section className="panel" aria-label={t('storage.ariaIsos')}>
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconDisc aria-hidden="true" /></span>ISO 镜像库</h2>
+                <h2><span className="panel-title-icon"><IconDisc aria-hidden="true" /></span>{t('storage.isosTitle')}</h2>
                 {isos.data?.directory && <span className="muted mono">{isos.data.directory}</span>}
             </div>
             <div className="panel-body page-stack">
@@ -102,25 +104,25 @@ export default function StoragePage({ api, node }: StoragePageProps) {
                         size="small"
                         pagination={false}
                         dataSource={isos.data?.images ?? []}
-                        empty={<span className="muted">受管 ISO 目录中暂无 .iso 文件</span>}
+                        empty={<span className="muted">{t('storage.isosEmpty')}</span>}
                         scroll={{ x: 560 }}
                         columns={[
                             {
-                                title: '文件名',
+                                title: t('storage.colFileName'),
                                 dataIndex: 'fileName',
-                                render: (value: string) => <CopyValue value={value} label="ISO 文件名" />,
+                                render: (value: string) => <CopyValue value={value} label={t('storage.copyIso')} />,
                             },
                             {
-                                title: '大小',
+                                title: t('storage.colSize'),
                                 dataIndex: 'sizeBytes',
                                 width: 140,
                                 render: (value: number) => formatBytes(value),
                             },
                             {
-                                title: '修改时间',
+                                title: t('storage.colModifiedAt'),
                                 dataIndex: 'modifiedAt',
                                 width: 200,
-                                render: (value: string) => formatDate(value),
+                                render: (value: string) => formatDate(value, locale),
                             },
                         ]}
                     />

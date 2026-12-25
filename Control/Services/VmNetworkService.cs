@@ -82,6 +82,6 @@ public sealed class VmNetworkService(ResourceStore resources, IClusterClientFact
 
     private static AdminServiceResult<VmNetworkResponse> IdentityConflict()
     {
-        return AdminServiceResult<VmNetworkResponse>.Fail("节点或虚拟机身份已变化，或无法确认当前连接，请重新加载。", ResponseCode.Conflict, StatusCodes.Status409Conflict);
+        return AdminServiceResult<VmNetworkResponse>.Fail("Node or virtual machine identity changed, or the current connection could not be verified. Reload and try again.", ResponseCode.Conflict, StatusCodes.Status409Conflict);
     }
 }

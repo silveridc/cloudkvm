@@ -94,7 +94,7 @@ export async function verifyManagementUx(browser, evidence) {
             const body = request.postData() ? request.postDataJSON() : undefined;
             state.calls.push({ method, suffix, body, token: request.headers().authorization });
             const respond = async (data, status = 200, message = 'ok') => {
-                await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ status: status === 200 ? 200100 : 400100, message, data, time: 0 }) }).catch(() => {});
+                await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: status === 200 ? 200100 : 400100, message, data: data ?? {}, time: 0 }) }).catch(() => {});
                 state.completed.push({ method, suffix, data });
             };
             if (method === 'GET') {

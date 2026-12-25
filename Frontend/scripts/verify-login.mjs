@@ -162,7 +162,7 @@ export async function verifyRememberedLogin(browser, origin, evidence) {
                 api.requests.push({ path: url.pathname, method: request.method(), body, authorization: request.headers().authorization });
                 const reply = (data, status = 200, message = '成功') => route.fulfill({
                     status, contentType: 'application/json',
-                    body: JSON.stringify({ status: status === 200 ? 200100 : 411001, message, data, time: 0 }),
+                    body: JSON.stringify({ code: status === 200 ? 200100 : 411001, message, data: data ?? {}, time: 0 }),
                 });
                 if (url.pathname === '/api/v1/admin/auth/login' && request.method() === 'POST') {
                     if (api.loginFailure) return reply(null, 401, 'Fixture login refused');

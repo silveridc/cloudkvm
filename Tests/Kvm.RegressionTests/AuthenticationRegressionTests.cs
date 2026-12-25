@@ -384,7 +384,7 @@ public static class AuthenticationRegressionTests
     {
         context.Response.Body.Position = 0;
         using JsonDocument doc = JsonDocument.Parse(context.Response.Body);
-        Assert(doc.RootElement.GetProperty("status").GetInt32() == expectedBusinessStatus, "Auth error must preserve the standard JSON business status envelope.");
+        Assert(doc.RootElement.GetProperty("code").GetInt32() == expectedBusinessStatus, "Auth error must preserve the standard JSON business code envelope.");
     }
 
     private static async Task ExpectUnauthenticatedAsync(Func<Task> action)

@@ -122,6 +122,6 @@ public sealed class ClustersController(ClusterManagementService clusterService) 
         }
 
         VncConsoleProxy.WriteTicketCookie(Response, result.Data.Ticket);
-        return Model.Response.Response.Success(result.Data.Console);
+        return Model.Response.Response.Result(ResponseCode.Success, result.Data.Console);
     }
 }

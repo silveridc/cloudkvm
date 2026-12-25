@@ -1,5 +1,5 @@
 .console-workspace {
-    --sidebar-width: 192px;
+    --sidebar-width: 216px;
     --header-height: 58px;
     --console-nav-bg: var(--app-bg);
     --console-nav-text: var(--app-secondary);
@@ -17,7 +17,7 @@ body[theme-mode='dark'] .console-workspace {
     --console-nav-hover: rgba(255, 255, 255, 0.06);
     --console-nav-active: rgba(96, 165, 250, 0.16);
 }
-.workspace.console-workspace:not(.is-collapsed) { --sidebar-width: 192px; }
+.workspace.console-workspace:not(.is-collapsed) { --sidebar-width: 216px; }
 
 .console-workspace .topbar {
     left: 0;
@@ -44,8 +44,11 @@ body[theme-mode='dark'] .console-workspace {
 .console-workspace .breadcrumb > strong[aria-current] { color: var(--app-text); }
 .console-workspace .breadcrumb-root { display: inline; }
 .console-workspace .topbar-right { gap: 10px; flex-shrink: 0; }
+.console-workspace .topbar .lang-button,
 .console-workspace .topbar .theme-button,
 .console-workspace .topbar .logout-button { border-radius: 50%; width: 34px; height: 34px; background: var(--app-surface-subtle); }
+.console-workspace .topbar .lang-button { font-size: 12px; font-weight: 600; padding: 0; }
+.console-workspace .topbar .lang-button:hover,
 .console-workspace .topbar .theme-button:hover,
 .console-workspace .topbar .logout-button:hover { background: var(--app-hover); color: var(--app-accent); }
 .console-workspace .node-switcher > label { font-size: 12px; }
@@ -62,11 +65,12 @@ body[theme-mode='dark'] .console-workspace {
     border-right: 0;
     z-index: 25;
 }
-.console-workspace .sidebar nav { scrollbar-color: transparent transparent; scrollbar-gutter: auto; padding: 0 0 10px; }
+.console-workspace .sidebar nav { scrollbar-color: transparent transparent; scrollbar-gutter: auto; padding: 0 0 10px; overflow-x: hidden; }
 .console-workspace .nav-group + .nav-group { margin-top: 8px; }
 .console-workspace .nav-group-divider { height: 1px; background: var(--console-nav-line); margin: 8px 10px 10px; opacity: .9; }
-.console-workspace .sidebar-label { color: var(--console-nav-muted); font-size: 11px; padding-inline: 10px; margin-bottom: 5px; font-weight: 500; letter-spacing: .04em; opacity: .82; text-transform: uppercase; }
+.console-workspace .sidebar-label { color: var(--console-nav-muted); font-size: 11px; padding-inline: 10px; margin-bottom: 5px; font-weight: 500; letter-spacing: .04em; opacity: .82; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .console-workspace .nav-item { color: var(--console-nav-text); min-height: 36px; padding: 7px 10px; font-size: 13px; border: 0; border-radius: 8px; gap: 10px; margin-bottom: 3px; }
+.console-workspace .nav-item > span:not(.nav-item-icon) { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .console-workspace .nav-item:hover { background: var(--console-nav-hover); color: var(--app-accent); }
 .console-workspace .nav-item.active { background: var(--console-nav-active); color: var(--app-accent); font-weight: 600; box-shadow: none; }
 .console-workspace .nav-item.active::before { display: none; }
@@ -136,7 +140,11 @@ body[theme-mode='dark'] .console-workspace {
 @media (max-width: 760px) {
     .console-workspace { --header-height: 96px; padding-top: 0; }
     .console-workspace:not(.has-node-context) { --header-height: 56px; }
-    .console-workspace .topbar { position: sticky; left: 0; gap: 8px; padding: 10px 14px; z-index: 40; }
+    .console-workspace .topbar { position: sticky; left: 0; grid-template-columns: minmax(0, 1fr) auto auto auto auto; gap: 6px; padding: 10px 14px; z-index: 40; }
+    .console-workspace .lang-button { grid-column: 2; grid-row: 1; }
+    .console-workspace .theme-button { grid-column: 3; grid-row: 1; }
+    .console-workspace .user-menu { grid-column: 4; grid-row: 1; }
+    .console-workspace .topbar-right > .semi-button.logout-button:last-child { grid-column: 5; grid-row: 1; }
     .console-workspace .topbar-brand-slot { display: none; }
     .console-workspace .topbar-mobile-brand { display: flex; grid-column: 1; grid-row: 1; min-width: 0; }
     .console-workspace .topbar-mobile-brand .brand { font-size: 16px; gap: 8px; }

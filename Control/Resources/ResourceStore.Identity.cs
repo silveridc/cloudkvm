@@ -25,11 +25,11 @@ public sealed partial class ResourceStore
     {
         if (!actor.IsSuperAdministrator)
         {
-            throw new ResourceException("只有内置超级管理员可以确认节点代理身份。", StatusCodes.Status403Forbidden);
+            throw new ResourceException("Only the built-in super administrator can confirm node agent identity.", StatusCodes.Status403Forbidden);
         }
 
         string id = ValidateNodeId(nodeId);
-        string boundAgentId = ValidateIdentityUuid(agentId, "代理身份");
+        string boundAgentId = ValidateIdentityUuid(agentId, "Agent identity");
         return await MutateAsync(
             async context =>
             {
@@ -38,7 +38,7 @@ public sealed partial class ResourceStore
                 if (before.AgentId is not null && before.AgentId != boundAgentId)
                 {
                     // Initial binding is supported; changing trust needs an explicit in-flight resource remediation workflow.
-                    throw Conflict("节点已绑定其他代理，必须先处理关联资源后再执行专用的代理更换流程。");
+                    throw Conflict("Node is already bound to another agent. Remediate related resources before running the agent replacement workflow.");
                 }
 
                 NodeAgentRow? binding = await context.NodeAgents.SingleOrDefaultAsync(row => row.NodeId == id, cancellationToken);
@@ -61,7 +61,7 @@ public sealed partial class ResourceStore
                         cancellationToken);
                 if (changed != 1)
                 {
-                    throw Conflict("资源已被其他请求修改，请刷新后重试。");
+                    throw Conflict("The resource was modified by another request. Refresh and try again.");
                 }
 
                 NodeResource after = before with { AgentId = boundAgentId, Revision = before.Revision + 1, UpdatedAt = new DateTimeOffset(now, TimeSpan.Zero), LastCheck = null };
@@ -84,7 +84,7 @@ public sealed partial class ResourceStore
     {
         if (!Guid.TryParseExact(value, "N", out Guid id) || id == Guid.Empty)
         {
-            throw Invalid("节点目录 ID 必须为有效的 32 位身份标识。");
+            throw Invalid("Node directory ID must be a valid 32-character identifier.");
         }
 
         return id.ToString("N");
@@ -94,7 +94,7 @@ public sealed partial class ResourceStore
     {
         if (!Guid.TryParseExact(value, "D", out Guid id) || id == Guid.Empty)
         {
-            throw Invalid($"{label}必须为有效的 UUID。");
+            throw Invalid($"{label} must be a valid UUID.");
         }
 
         return id.ToString("D");

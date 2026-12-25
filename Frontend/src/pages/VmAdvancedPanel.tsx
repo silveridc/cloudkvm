@@ -3,6 +3,7 @@ import { Banner, Button, Checkbox, Input, InputNumber, Select, Switch, Table, Ta
 import { IconDelete, IconPlus, IconServerStroked, IconShield } from '@douyinfe/semi-icons';
 import type { ApiClient } from '../api';
 import { errorMessage, hasPermission } from '../api';
+import { useI18n } from '../i18n';
 import type { AdminActor } from '../resource-types';
 import type { AcceptedOperation, MigrationPreflight, Vm, VmFirewallRule } from '../types';
 import { ActionDialog, ErrorNotice, Field, LoadingPanel, RefreshButton } from '../components';
@@ -20,6 +21,7 @@ interface VmAdvancedPanelProps {
 }
 
 export default function VmAdvancedPanel({ api, node, vm, actor, canManage, configOnly, fullAdopted, onAccepted }: VmAdvancedPanelProps) {
+    const { t } = useI18n();
     const canReadNetwork = hasPermission(actor, 'network.read');
     const canReadVm = hasPermission(actor, 'vm.read');
     const canFw = canManage && hasPermission(actor, 'firewall.manage');
@@ -53,7 +55,7 @@ export default function VmAdvancedPanel({ api, node, vm, actor, canManage, confi
     const ptIntent = useIntentKey();
 
     async function removeRule(id: string) {
-        try { await api.deleteFirewallRule(node, vm.name, id, vm.uuid); Toast.success('防火墙规则已删除'); rules.refresh(); }
+        try { await api.deleteFirewallRule(node, vm.name, id, vm.uuid); Toast.success(t('vmAdv.fwDeleted')); rules.refresh(); }
         catch (reason) { Toast.error(errorMessage(reason)); }
     }
 
@@ -69,7 +71,7 @@ export default function VmAdvancedPanel({ api, node, vm, actor, canManage, confi
         try {
             const accepted = await api.migrateVm(node, vm.name, { expectedUuid: vm.uuid, targetUri: targetUri.trim(), live: liveMigrate, copyStorageAll: copyStorage }, migIntent.key({ node, name: vm.name, uuid: vm.uuid, targetUri: targetUri.trim(), live: liveMigrate, copyStorage }));
             migIntent.reset();
-            Toast.success('迁移任务已受理');
+            Toast.success(t('vmAdv.migAccepted'));
             onAccepted?.(accepted);
         } catch (reason) { setMigError(errorMessage(reason)); }
         finally { setMigBusy(false); }
@@ -79,7 +81,7 @@ export default function VmAdvancedPanel({ api, node, vm, actor, canManage, confi
         setHaBusy(true);
         try {
             await api.upsertHaPolicy(node, vm.name, { expectedUuid: vm.uuid, enabled: haEnabled, priority: Number(haPriority) || 100, maxRestarts: 3, requireQuorum: haQuorum });
-            Toast.success('HA 策略已保存');
+            Toast.success(t('vmAdv.haSaved'));
         } catch (reason) { Toast.error(errorMessage(reason)); }
         finally { setHaBusy(false); }
     }
@@ -119,11 +121,11 @@ export default function VmAdvancedPanel({ api, node, vm, actor, canManage, confi
     }
 
     return <div className="page-stack">
-        <section className="panel" aria-label="虚拟机防火墙">
+        <section className="panel" aria-label={t('vmAdv.fwAria')}>
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconShield aria-hidden="true" /></span>防火墙规则（独立 nftables 表）</h2>
+                <h2><span className="panel-title-icon"><IconShield aria-hidden="true" /></span>{t('vmAdv.fwTitle')}</h2>
                 <div className="heading-actions">
-                    {canFw && <Button theme="solid" icon={<IconPlus />} onClick={() => setFwOpen(true)}>添加规则</Button>}
+                    {canFw && <Button theme="solid" icon={<IconPlus />} onClick={() => setFwOpen(true)}>{t('vmAdv.fwAdd')}</Button>}
                     <RefreshButton loading={rules.loading} onClick={rules.refresh} />
                 </div>
             </div>
@@ -135,19 +137,19 @@ export default function VmAdvancedPanel({ api, node, vm, actor, canManage, confi
                         size="small"
                         pagination={false}
                         dataSource={rules.data ?? []}
-                        empty={<span className="muted">暂无防火墙规则</span>}
+                        empty={<span className="muted">{t('vmAdv.fwEmpty')}</span>}
                         columns={[
-                            { title: '方向', dataIndex: 'direction', render: (v: string) => v === 'in' ? '入站' : '出站' },
-                            { title: '协议', dataIndex: 'protocol', render: (v: string) => v.toUpperCase() },
-                            { title: '端口', dataIndex: 'portRange', render: (v: string) => v || '全部' },
-                            { title: 'CIDR', dataIndex: 'cidr', render: (v: string) => v ? <span className="mono">{v}</span> : '任意' },
-                            { title: '动作', dataIndex: 'action', render: (v: string) => <Tag size="small" color={v === 'accept' ? 'green' : 'red'}>{v === 'accept' ? '允许' : '丢弃'}</Tag> },
-                            { title: '优先级', dataIndex: 'priority' },
+                            { title: t('vmAdv.colDir'), dataIndex: 'direction', render: (v: string) => t(v === 'in' ? 'vmAdv.dirIn' : 'vmAdv.dirOut') },
+                            { title: t('networks.colProtocol'), dataIndex: 'protocol', render: (v: string) => v.toUpperCase() },
+                            { title: t('vmAdv.colPort'), dataIndex: 'portRange', render: (v: string) => v || t('vmAdv.all') },
+                            { title: 'CIDR', dataIndex: 'cidr', render: (v: string) => v ? <span className="mono">{v}</span> : t('vmAdv.any') },
+                            { title: t('vmAdv.colAction'), dataIndex: 'action', render: (v: string) => <Tag size="small" color={v === 'accept' ? 'green' : 'red'}>{t(v === 'accept' ? 'vmAdv.allow' : 'vmAdv.drop')}</Tag> },
+                            { title: t('advOps.colPriority'), dataIndex: 'priority' },
                             {
-                                title: '操作',
+                                title: t('vmList.colActions'),
                                 key: 'actions',
                                 width: 100,
-                                render: (_: unknown, row?: VmFirewallRule) => row && canFw ? <Button size="small" type="danger" icon={<IconDelete />} onClick={() => { void removeRule(row.id); }}>删除</Button> : <span className="muted">—</span>,
+                                render: (_: unknown, row?: VmFirewallRule) => row && canFw ? <Button size="small" type="danger" icon={<IconDelete />} onClick={() => { void removeRule(row.id); }}>{t('common.delete')}</Button> : <span className="muted">—</span>,
                             },
                         ]}
                     />
@@ -155,47 +157,47 @@ export default function VmAdvancedPanel({ api, node, vm, actor, canManage, confi
             </div>
         </section>
 
-        <section className="panel" aria-label="虚拟机迁移">
-            <div className="panel-heading"><h2>迁移与高可用（HA）</h2></div>
+        <section className="panel" aria-label={t('vmAdv.migAria')}>
+            <div className="panel-heading"><h2>{t('vmAdv.migTitle')}</h2></div>
             <div className="panel-body page-stack">
                 <ErrorNotice message={migError} />
                 <div className="form-grid">
-                    <Field label="目标 Libvirt URI" htmlFor="mig-uri"><Input id="mig-uri" value={targetUri} disabled={!canMigrate || migBusy} onChange={setTargetUri} /></Field>
-                    <Field label="HA 优先级" htmlFor="ha-prio"><InputNumber id="ha-prio" min={1} max={1000} precision={0} value={haPriority} disabled={!canHa || haBusy} onChange={setHaPriority} /></Field>
+                    <Field label={t('vmAdv.migUri')} htmlFor="mig-uri"><Input id="mig-uri" value={targetUri} disabled={!canMigrate || migBusy} onChange={setTargetUri} /></Field>
+                    <Field label={t('vmAdv.haPrio')} htmlFor="ha-prio"><InputNumber id="ha-prio" min={1} max={1000} precision={0} value={haPriority} disabled={!canHa || haBusy} onChange={setHaPriority} /></Field>
                 </div>
                 <div className="table-actions">
-                    <Checkbox checked={liveMigrate} disabled={!canMigrate || migBusy} onChange={e => setLiveMigrate(Boolean(e.target.checked))}>在线迁移（挂载直通设备时自动阻止）</Checkbox>
-                    <Checkbox checked={copyStorage} disabled={!canMigrate || migBusy} onChange={e => setCopyStorage(Boolean(e.target.checked))}>复制全部存储（--copy-storage-all）</Checkbox>
-                    {canMigrate && <Button loading={migBusy} onClick={() => { void runPreflight(); }}>迁移预检</Button>}
-                    {canMigrate && <Button theme="solid" loading={migBusy} disabled={!preflight?.allowed} onClick={() => { void startMigration(); }}>执行迁移</Button>}
+                    <Checkbox checked={liveMigrate} disabled={!canMigrate || migBusy} onChange={e => setLiveMigrate(Boolean(e.target.checked))}>{t('vmAdv.liveMigCheck')}</Checkbox>
+                    <Checkbox checked={copyStorage} disabled={!canMigrate || migBusy} onChange={e => setCopyStorage(Boolean(e.target.checked))}>{t('vmAdv.copyStorageCheck')}</Checkbox>
+                    {canMigrate && <Button loading={migBusy} onClick={() => { void runPreflight(); }}>{t('vmAdv.preflightBtn')}</Button>}
+                    {canMigrate && <Button theme="solid" loading={migBusy} disabled={!preflight?.allowed} onClick={() => { void startMigration(); }}>{t('vmAdv.migrateBtn')}</Button>}
                 </div>
-                {preflight && <Banner type={preflight.allowed ? 'success' : 'warning'} fullMode={false} closeIcon={null} description={preflight.allowed ? '预检通过，可执行迁移。' : `迁移被阻止：${preflight.blockers.join('；')}`} />}
+                {preflight && <Banner type={preflight.allowed ? 'success' : 'warning'} fullMode={false} closeIcon={null} description={preflight.allowed ? t('vmAdv.preflightOk') : t('vmAdv.preflightBlocked', { reasons: preflight.blockers.join('；') })} />}
                 {canHa && <div className="table-actions">
-                    <Switch checked={haEnabled} disabled={haBusy} onChange={setHaEnabled} /> <span>启用 HA</span>
-                    <Checkbox checked={haQuorum} disabled={haBusy} onChange={e => setHaQuorum(Boolean(e.target.checked))}>强制仲裁防脑裂（Quorum）</Checkbox>
-                    <Button loading={haBusy} onClick={() => { void saveHa(); }}>保存 HA 策略</Button>
+                    <Switch checked={haEnabled} disabled={haBusy} onChange={setHaEnabled} /> <span>{t('vmAdv.haEnable')}</span>
+                    <Checkbox checked={haQuorum} disabled={haBusy} onChange={e => setHaQuorum(Boolean(e.target.checked))}>{t('vmAdv.haQuorum')}</Checkbox>
+                    <Button loading={haBusy} onClick={() => { void saveHa(); }}>{t('vmAdv.haSaveBtn')}</Button>
                 </div>}
             </div>
         </section>
 
-        <section className="panel" aria-label="硬件直通">
+        <section className="panel" aria-label={t('vmAdv.ptAria')}>
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconServerStroked aria-hidden="true" /></span>PCI / USB 硬件直通（不含 vGPU）</h2>
+                <h2><span className="panel-title-icon"><IconServerStroked aria-hidden="true" /></span>{t('vmAdv.ptTitle')}</h2>
                 <RefreshButton loading={pt.loading} onClick={pt.refresh} />
             </div>
             <div className="panel-body page-stack">
                 <ErrorNotice message={pt.error || ptError} />
                 <div className="table-actions">
                     <span>PCI：</span>
-                    {(pt.data?.pciAddresses ?? []).length === 0 ? <span className="muted">无</span> : (pt.data?.pciAddresses ?? []).map(addr => <Tag key={addr} size="small" closable={canPassthrough} onClose={() => { void detachPci(addr); }}>{addr}</Tag>)}
+                    {(pt.data?.pciAddresses ?? []).length === 0 ? <span className="muted">{t('common.none')}</span> : (pt.data?.pciAddresses ?? []).map(addr => <Tag key={addr} size="small" closable={canPassthrough} onClose={() => { void detachPci(addr); }}>{addr}</Tag>)}
                     <span>USB：</span>
-                    {(pt.data?.usbVendorProducts ?? []).length === 0 ? <span className="muted">无</span> : (pt.data?.usbVendorProducts ?? []).map(vp => <Tag key={vp} size="small" closable={canPassthrough} onClose={() => { void detachUsb(vp); }}>{vp}</Tag>)}
+                    {(pt.data?.usbVendorProducts ?? []).length === 0 ? <span className="muted">{t('common.none')}</span> : (pt.data?.usbVendorProducts ?? []).map(vp => <Tag key={vp} size="small" closable={canPassthrough} onClose={() => { void detachUsb(vp); }}>{vp}</Tag>)}
                 </div>
                 {canPassthrough && <div className="form-grid">
-                    <Field label="挂载 PCI 地址" htmlFor="pt-pci"><div className="table-actions"><Input id="pt-pci" value={pciAddr} placeholder="0000:03:00.0" onChange={setPciAddr} /><Button disabled={vm.state !== 'shutoff'} onClick={() => { void attachPci(); }}>挂载 PCI</Button></div></Field>
-                    <Field label="挂载 USB (Vendor / Product)" htmlFor="pt-usb"><div className="table-actions"><Input id="pt-usb" value={usbVendor} placeholder="046d" style={{ width: 90 }} onChange={setUsbVendor} /><Input value={usbProduct} placeholder="c52b" style={{ width: 90 }} onChange={setUsbProduct} /><Button disabled={vm.state !== 'shutoff'} onClick={() => { void attachUsb(); }}>挂载 USB</Button></div></Field>
+                    <Field label={t('vmAdv.attachPciLabel')} htmlFor="pt-pci"><div className="table-actions"><Input id="pt-pci" value={pciAddr} placeholder="0000:03:00.0" onChange={setPciAddr} /><Button disabled={vm.state !== 'shutoff'} onClick={() => { void attachPci(); }}>{t('vmAdv.attachPciBtn')}</Button></div></Field>
+                    <Field label={t('vmAdv.attachUsbLabel')} htmlFor="pt-usb"><div className="table-actions"><Input id="pt-usb" value={usbVendor} placeholder="046d" style={{ width: 90 }} onChange={setUsbVendor} /><Input value={usbProduct} placeholder="c52b" style={{ width: 90 }} onChange={setUsbProduct} /><Button disabled={vm.state !== 'shutoff'} onClick={() => { void attachUsb(); }}>{t('vmAdv.attachUsbBtn')}</Button></div></Field>
                 </div>}
-                {vm.state !== 'shutoff' && canPassthrough && <span className="muted">修改直通设备需先关机。</span>}
+                {vm.state !== 'shutoff' && canPassthrough && <span className="muted">{t('vmAdv.ptShutoffHint')}</span>}
             </div>
         </section>
 
@@ -204,6 +206,7 @@ export default function VmAdvancedPanel({ api, node, vm, actor, canManage, confi
 }
 
 function CreateFirewallRuleDialog({ api, node, vm, onClose, onDone }: { api: ApiClient; node: string; vm: Vm; onClose: () => void; onDone: () => void }) {
+    const { t } = useI18n();
     const [direction, setDirection] = useState('in');
     const [protocol, setProtocol] = useState('tcp');
     const [portRange, setPortRange] = useState('22');
@@ -216,19 +219,19 @@ function CreateFirewallRuleDialog({ api, node, vm, onClose, onDone }: { api: Api
         setBusy(true); setError('');
         try {
             await api.addFirewallRule(node, vm.name, { expectedUuid: vm.uuid, direction, protocol, portRange: portRange.trim() || undefined, cidr: cidr.trim() || undefined, action, priority: Number(priority) || 100, enabled: true });
-            Toast.success('防火墙规则已添加');
+            Toast.success(t('vmAdv.fwAdded'));
             onDone();
         } catch (reason) { setError(errorMessage(reason)); }
         finally { setBusy(false); }
     }
-    return <ActionDialog visible title={`添加防火墙规则 · ${vm.name}`} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="确认添加">
+    return <ActionDialog visible title={t('vmAdv.fwDialogTitle', { name: vm.name })} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('vmAdv.fwDialogSubmit')}>
         <div className="form-grid">
-            <Field label="方向" htmlFor="fw-dir"><Select id="fw-dir" value={direction} style={{ width: '100%' }} optionList={[{ label: '入站', value: 'in' }, { label: '出站', value: 'out' }]} onSelect={v => setDirection(String(v))} /></Field>
-            <Field label="协议" htmlFor="fw-proto"><Select id="fw-proto" value={protocol} style={{ width: '100%' }} optionList={[{ label: 'TCP', value: 'tcp' }, { label: 'UDP', value: 'udp' }, { label: 'ICMP', value: 'icmp' }, { label: '全部', value: 'any' }]} onSelect={v => setProtocol(String(v))} /></Field>
-            <Field label="端口/范围" htmlFor="fw-port"><Input id="fw-port" value={portRange} placeholder="如 80 或 8000-8080" onChange={setPortRange} /></Field>
-            <Field label="来源/目的 CIDR" htmlFor="fw-cidr"><Input id="fw-cidr" value={cidr} placeholder="留空表示任意" onChange={setCidr} /></Field>
-            <Field label="动作" htmlFor="fw-act"><Select id="fw-act" value={action} style={{ width: '100%' }} optionList={[{ label: '允许', value: 'accept' }, { label: '丢弃', value: 'drop' }]} onSelect={v => setAction(String(v))} /></Field>
-            <Field label="优先级" htmlFor="fw-prio"><InputNumber id="fw-prio" min={1} max={10000} precision={0} value={priority} onChange={setPriority} /></Field>
+            <Field label={t('vmAdv.colDir')} htmlFor="fw-dir"><Select id="fw-dir" value={direction} style={{ width: '100%' }} optionList={[{ label: t('vmAdv.dirIn'), value: 'in' }, { label: t('vmAdv.dirOut'), value: 'out' }]} onSelect={v => setDirection(String(v))} /></Field>
+            <Field label={t('networks.colProtocol')} htmlFor="fw-proto"><Select id="fw-proto" value={protocol} style={{ width: '100%' }} optionList={[{ label: 'TCP', value: 'tcp' }, { label: 'UDP', value: 'udp' }, { label: 'ICMP', value: 'icmp' }, { label: t('vmAdv.all'), value: 'any' }]} onSelect={v => setProtocol(String(v))} /></Field>
+            <Field label={t('vmAdv.fwPortRange')} htmlFor="fw-port"><Input id="fw-port" value={portRange} placeholder={t('vmAdv.fwPortPlaceholder')} onChange={setPortRange} /></Field>
+            <Field label={t('vmAdv.fwCidrLabel')} htmlFor="fw-cidr"><Input id="fw-cidr" value={cidr} placeholder={t('vmAdv.fwCidrPlaceholder')} onChange={setCidr} /></Field>
+            <Field label={t('vmAdv.colAction')} htmlFor="fw-act"><Select id="fw-act" value={action} style={{ width: '100%' }} optionList={[{ label: t('vmAdv.allow'), value: 'accept' }, { label: t('vmAdv.drop'), value: 'drop' }]} onSelect={v => setAction(String(v))} /></Field>
+            <Field label={t('advOps.colPriority')} htmlFor="fw-prio"><InputNumber id="fw-prio" min={1} max={10000} precision={0} value={priority} onChange={setPriority} /></Field>
         </div>
     </ActionDialog>;
 }

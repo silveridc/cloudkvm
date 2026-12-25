@@ -19,7 +19,7 @@ public sealed class VirtualMachineMetadataService(ResourceStore store, IClusterC
         if (input is null || !Guid.TryParseExact(input.NodeId, "N", out Guid nodeId) || nodeId == Guid.Empty
             || !Guid.TryParseExact(input.Uuid, "D", out Guid uuid) || uuid == Guid.Empty)
         {
-            return AdminServiceResult<VirtualMachineMetadata>.ValidationError("metadata", "请提供当前节点目录 ID 和虚拟机 UUID 后再编辑备注。");
+            return AdminServiceResult<VirtualMachineMetadata>.ValidationError("metadata", "Provide the current node directory ID and virtual machine UUID before editing notes.");
         }
 
         AdminActor currentActor = actor ?? throw new InvalidOperationException("An authenticated administrator identity is required.");
@@ -67,6 +67,6 @@ public sealed class VirtualMachineMetadataService(ResourceStore store, IClusterC
 
     private static AdminServiceResult<VirtualMachineMetadata> IdentityConflict()
     {
-        return AdminServiceResult<VirtualMachineMetadata>.Fail("节点或虚拟机身份已变化，或无法确认当前连接；请重新加载后再编辑备注。", ResponseCode.Conflict, StatusCodes.Status409Conflict);
+        return AdminServiceResult<VirtualMachineMetadata>.Fail("Node or virtual machine identity changed, or the current connection could not be verified. Reload before editing notes.", ResponseCode.Conflict, StatusCodes.Status409Conflict);
     }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from './api';
+import { getActiveLocale, translate } from './i18n';
 
 // Forms require a fresh revision after an explicit reload, including its loading render.
 export function useMaintenanceResource<T>(load: (signal: AbortSignal) => Promise<T>) {
@@ -27,7 +28,7 @@ export function useMaintenanceAbort() {
         return () => owned.abort();
     }, []);
     return () => {
-        if (!controller.current || controller.current.signal.aborted) throw new DOMException('页面已关闭', 'AbortError');
+        if (!controller.current || controller.current.signal.aborted) throw new DOMException(translate(getActiveLocale(), 'maint.pageClosed'), 'AbortError');
         return controller.current.signal;
     };
 }

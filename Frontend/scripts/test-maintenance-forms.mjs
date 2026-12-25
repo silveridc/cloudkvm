@@ -94,9 +94,9 @@ export async function verifyMaintenanceForms(browser, evidence) {
             const ok = async (data, delay = 0) => {
                 const snapshot = structuredClone(data);
                 if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-                await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 200100, message: 'ok', data: snapshot, time: 0 }) }).catch(() => {});
+                await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 200100, message: 'ok', data: snapshot, time: 0 }) }).catch(() => {});
             };
-            const fail = (status, message) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ status: 400100, message, data: null, time: 0 }) });
+            const fail = (status, message) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: 400100, message, data: {}, time: 0 }) });
             const name = decodeURIComponent(url.pathname.split('/vms/')[1]?.split('/')[0] || vmA.name);
             if (url.pathname.endsWith('/policy')) {
                 if (method === 'GET') {

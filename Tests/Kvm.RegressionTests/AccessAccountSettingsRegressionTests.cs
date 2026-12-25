@@ -106,11 +106,7 @@ public static class AccessAccountSettingsRegressionTests
         AdminAccessService service = new(access, new AuditWriter(database));
         try
         {
-            foreach ((string culture, string expected) in new[]
-            {
-                ("zh-CN", "用户名或密码错误"),
-                ("en-US", "Incorrect username or password."),
-            })
+            foreach (string culture in new[] { "zh-CN", "en-US" })
             {
                 CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
                 foreach (string name in new[] { userName, "login-message-missing-user" })
@@ -118,7 +114,7 @@ public static class AccessAccountSettingsRegressionTests
                     AdminServiceResult<LoginResponse> result = await service.LoginAsync(new(name, "Incorrect-fixture-password"), "login-message-test", default);
                     Assert(!result.IsSuccess && result.ErrorResult?.StatusCode == 401, "Invalid credentials must remain HTTP 401.");
                     JsonElement envelope = JsonSerializer.SerializeToElement(result.ErrorResult!.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                    Assert(envelope.GetProperty("message").GetString() == expected, "Incorrect passwords and unknown users must share the localized login-specific message.");
+                    Assert(envelope.GetProperty("message").GetString() == "Incorrect username or password.", "Incorrect passwords and unknown users must always return the English login-specific message.");
                 }
             }
         }

@@ -233,11 +233,11 @@ public sealed class VmResourceLimitService(ResourceStore resources, IClusterClie
 
     private static AdminServiceResult<T> Conflict<T>()
     {
-        return AdminServiceResult<T>.Fail("节点、虚拟机、配置版本或设备状态已变化，请重新加载并确认。", ResponseCode.Conflict, StatusCodes.Status409Conflict);
+        return AdminServiceResult<T>.Fail("Node, virtual machine, configuration revision, or device state changed. Reload and confirm again.", ResponseCode.Conflict, StatusCodes.Status409Conflict);
     }
 
     private static AdminServiceResult<T> Forbidden<T>()
     {
-        return AdminServiceResult<T>.Fail("当前账号无权访问该节点或执行此操作。", ResponseCode.Forbidden, StatusCodes.Status403Forbidden);
+        return AdminServiceResult<T>.Fail("The current account is not authorized to access this node or perform this operation.", ResponseCode.Forbidden, StatusCodes.Status403Forbidden);
     }
 }
