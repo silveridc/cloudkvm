@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ApiError, canAccessNode, errorMessage, hasPermission, type ApiClient } from '../api';
 import { ActionDialog, ErrorNotice } from '../components';
 import { useResource } from '../hooks';
+import { useI18n } from '../i18n';
 import { cancelOperation } from '../maintenance-api';
 import { useMaintenanceAbort } from '../maintenance-hooks';
 import { Button } from '../semi';
@@ -14,6 +15,7 @@ const permissions: Record<string, string> = {
 };
 
 export default function OperationCancel({ api, node, operation, onChanged }: { api: ApiClient; node: string; operation: Operation; onChanged: (operation?: Operation) => void }) {
+    const { t } = useI18n();
     const load = useCallback((signal: AbortSignal) => api.me(signal), [api]);
     const identity = useResource(load);
     const actor = identity.data?.actor;
@@ -39,8 +41,8 @@ export default function OperationCancel({ api, node, operation, onChanged }: { a
     }
     const showDialog = open && allowed && operation.status === 'queued';
     return <div className="page-stack">{!showDialog && <ErrorNotice message={error} />}
-        {allowed && operation.status === 'queued' && <Button disabled={busy || conflict} onClick={() => setOpen(true)}>取消排队任务</Button>}
-        {allowed && operation.status === 'running' && <p className="muted">任务已开始执行，不能从此处取消或回滚。</p>}
-        {showDialog && <ActionDialog visible title="确认取消排队任务" busy={busy} error={error} onCancel={() => setOpen(false)} onSubmit={() => { void cancel(); }} submitText="确认取消排队任务"><p>仅取消尚未开始的任务：{operation.id}</p><p>节点 {operation.node} · 目标 {operation.target || '未提供'}。如果执行已开始，服务端将拒绝取消；已执行的变更不会回滚。</p></ActionDialog>}
+        {allowed && operation.status === 'queued' && <Button disabled={busy || conflict} onClick={() => setOpen(true)}>{t('opCancel.button')}</Button>}
+        {allowed && operation.status === 'running' && <p className="muted">{t('opCancel.runningHint')}</p>}
+        {showDialog && <ActionDialog visible title={t('opCancel.dialogTitle')} busy={busy} error={error} onCancel={() => setOpen(false)} onSubmit={() => { void cancel(); }} submitText={t('opCancel.dialogTitle')}><p>{t('opCancel.onlyQueued', { id: operation.id })}</p><p>{t('opCancel.detail', { node: operation.node, target: operation.target || t('opCancel.notProvided') })}</p></ActionDialog>}
     </div>;
 }

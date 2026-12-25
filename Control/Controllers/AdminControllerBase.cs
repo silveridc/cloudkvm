@@ -68,12 +68,12 @@ public abstract class AdminControllerBase : ControllerBase
             return _acceptedOperation(result.Operation, result.ProvisioningIntentId);
         }
 
-        return ApiResponse.Success(result.Data!);
+        return ApiResponse.Result(ResponseCode.Success, result.Data!);
     }
 
     protected static IActionResult FromResult(AdminServiceResult result)
     {
-        return result.IsSuccess ? ApiResponse.Success() : result.ErrorResult!;
+        return result.IsSuccess ? ApiResponse.Result() : result.ErrorResult!;
     }
 
     private JsonResult _acceptedOperation(ControlOperation operation, string? provisioningIntentId = null)
@@ -86,8 +86,8 @@ public abstract class AdminControllerBase : ControllerBase
         OperationEvidence evidence = new(null, CurrentActor(), operation.Node);
         lock (operation)
         {
-            return ApiResponse.Success(
-                Resources.Localization.API.operation_accepted,
+            return ApiResponse.Result(
+                ResponseCode.Success,
                 new OperationResponse(
                     operation.Id,
                     operation.Type,
@@ -104,6 +104,7 @@ public abstract class AdminControllerBase : ControllerBase
                 {
                     ProvisioningIntentId = provisioningIntentId,
                 },
+                Resources.Localization.API.operation_accepted,
                 StatusCodes.Status202Accepted);
         }
     }

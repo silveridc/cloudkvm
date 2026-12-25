@@ -25,21 +25,21 @@ public sealed class AdminServiceResult
 
     public static AdminServiceResult Fail(string message, ResponseCode code, int httpStatusCode)
     {
-        return new(false, ApiResponse.Fail(message, code, httpStatusCode));
+        return new(false, ApiResponse.Result(code, message, httpStatusCode));
     }
 
     public static AdminServiceResult ValidationError(string field, string message)
     {
-        return new(false, ApiResponse.Fail(
-            Resources.Localization.API.request_error,
-            new ValidationErrorResponse(new Dictionary<string, string[]> { [field] = [message] }),
+        return new(false, ApiResponse.Result(
             ResponseCode.RequestError,
+            new ValidationErrorResponse(new Dictionary<string, string[]> { [field] = [message] }),
+            Resources.Localization.API.request_error,
             StatusCodes.Status400BadRequest));
     }
 
     public static AdminServiceResult NotFound()
     {
-        return new(false, ApiResponse.Fail(Resources.Localization.API.resource_not_found, ResponseCode.NotFound, StatusCodes.Status404NotFound));
+        return new(false, ApiResponse.Result(ResponseCode.NotFound, Resources.Localization.API.resource_not_found, StatusCodes.Status404NotFound));
     }
 }
 
@@ -85,36 +85,36 @@ public sealed class AdminServiceResult<T>
 
     public static AdminServiceResult<T> Fail(string message, ResponseCode code, int httpStatusCode)
     {
-        return new(false, default, null, null, null, ApiResponse.Fail(message, code, httpStatusCode));
+        return new(false, default, null, null, null, ApiResponse.Result(code, message, httpStatusCode));
     }
 
     public static AdminServiceResult<T> Fail(string message, object? detail, ResponseCode code, int httpStatusCode, string? provisioningIntentId = null)
     {
-        return new(false, default, null, null, provisioningIntentId, ApiResponse.Fail(message, detail, code, httpStatusCode));
+        return new(false, default, null, null, provisioningIntentId, ApiResponse.Result(code, detail, message, httpStatusCode));
     }
 
     public static AdminServiceResult<T> NotFound(object? detail = null)
     {
         return detail is null
-            ? new(false, default, null, null, null, ApiResponse.Fail(Resources.Localization.API.resource_not_found, ResponseCode.NotFound, StatusCodes.Status404NotFound))
-            : new(false, default, null, null, null, ApiResponse.Fail(Resources.Localization.API.resource_not_found, detail, ResponseCode.NotFound, StatusCodes.Status404NotFound));
+            ? new(false, default, null, null, null, ApiResponse.Result(ResponseCode.NotFound, Resources.Localization.API.resource_not_found, StatusCodes.Status404NotFound))
+            : new(false, default, null, null, null, ApiResponse.Result(ResponseCode.NotFound, detail, Resources.Localization.API.resource_not_found, StatusCodes.Status404NotFound));
     }
 
     public static AdminServiceResult<T> ValidationError(string field, string message)
     {
-        return new(false, default, null, null, null, ApiResponse.Fail(
-            Resources.Localization.API.request_error,
-            new ValidationErrorResponse(new Dictionary<string, string[]> { [field] = [message] }),
+        return new(false, default, null, null, null, ApiResponse.Result(
             ResponseCode.RequestError,
+            new ValidationErrorResponse(new Dictionary<string, string[]> { [field] = [message] }),
+            Resources.Localization.API.request_error,
             StatusCodes.Status400BadRequest));
     }
 
     public static AdminServiceResult<T> ClusterError(RpcException exception)
     {
-        return new(false, default, null, null, null, ApiResponse.Fail(
-            Resources.Localization.API.cluster_request_failed,
-            new GrpcErrorResponse(exception.StatusCode.ToString(), Resources.Localization.API.cluster_request_failed),
+        return new(false, default, null, null, null, ApiResponse.Result(
             ResponseCode.InternalError,
+            new GrpcErrorResponse(exception.StatusCode.ToString(), Resources.Localization.API.cluster_request_failed),
+            Resources.Localization.API.cluster_request_failed,
             StatusCodes.Status502BadGateway));
     }
 

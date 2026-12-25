@@ -223,7 +223,7 @@ public static class Program
                         .ToDictionary(
                             entry => entry.Key,
                             entry => entry.Value!.Errors.Select(error => string.IsNullOrEmpty(error.ErrorMessage) ? Resources.Localization.API.invalid_value : error.ErrorMessage).ToArray());
-                    return Response.Fail(Resources.Localization.API.request_error, new ValidationErrorResponse(errors), ResponseCode.RequestError, StatusCodes.Status400BadRequest);
+                    return Response.Result(ResponseCode.RequestError, new ValidationErrorResponse(errors), Resources.Localization.API.request_error, StatusCodes.Status400BadRequest);
                 };
             })
             .AddJsonOptions(options =>

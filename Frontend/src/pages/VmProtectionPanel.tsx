@@ -3,6 +3,7 @@ import { Banner, Button, Checkbox, Input, InputNumber, Switch, Table, Tag, Toast
 import { IconClock, IconDelete, IconHistory, IconPlus, IconRefresh, IconSave } from '@douyinfe/semi-icons';
 import type { ApiClient } from '../api';
 import { errorMessage, hasPermission } from '../api';
+import { useI18n } from '../i18n';
 import type { AdminActor } from '../resource-types';
 import type { AcceptedOperation, Vm, VmBackup, VmBackupPolicy, VmSnapshot } from '../types';
 import { ActionDialog, ErrorNotice, Field, LoadingPanel, RefreshButton } from '../components';
@@ -22,6 +23,7 @@ interface VmProtectionPanelProps {
 }
 
 export default function VmProtectionPanel({ api, node, vm, actor, canManage, configOnly, fullAdopted, onAccepted }: VmProtectionPanelProps) {
+    const { locale, t } = useI18n();
     const canRead = hasPermission(actor, 'vm.read');
     const canSnapshot = canManage && !configOnly && !fullAdopted && hasPermission(actor, 'vm.snapshot');
     const canBackup = canManage && !configOnly && !fullAdopted && hasPermission(actor, 'vm.backup');
@@ -47,21 +49,19 @@ export default function VmProtectionPanel({ api, node, vm, actor, canManage, con
             type="info"
             fullMode={false}
             closeIcon={null}
-            description={configOnly
-                ? '仅配置接管的虚拟机不支持快照与独立备份变更操作。'
-                : '完全接管的虚拟机暂不支持快照与独立备份变更操作；仅原生受管虚拟机可创建、回滚或恢复。'}
+            description={t(configOnly ? 'vmProt.configOnlyBanner' : 'vmProt.adoptedBanner')}
         />}
 
-        <section className="panel" aria-label="虚拟机快照">
+        <section className="panel" aria-label={t('vmProt.snapAria')}>
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconHistory aria-hidden="true" /></span>快照管理</h2>
+                <h2><span className="panel-title-icon"><IconHistory aria-hidden="true" /></span>{t('vmProt.snapTitle')}</h2>
                 <div className="heading-actions">
-                    {canSnapshot && <Button theme="solid" icon={<IconPlus />} onClick={() => setSnapCreateOpen(true)}>创建快照</Button>}
+                    {canSnapshot && <Button theme="solid" icon={<IconPlus />} onClick={() => setSnapCreateOpen(true)}>{t('vmProt.createSnap')}</Button>}
                     <RefreshButton loading={snapshots.loading} onClick={snapshots.refresh} />
                 </div>
             </div>
             <div className="panel-body page-stack">
-                <p className="muted">基于 libvirt 域快照快速保存与回滚当前状态；仅原生受管虚拟机支持快照变更。</p>
+                <p className="muted">{t('vmProt.snapDesc')}</p>
                 <ErrorNotice message={snapshots.error} />
                 {snapshots.loading && !snapshots.data ? <LoadingPanel /> : (
                     <Table<VmSnapshot>
@@ -69,28 +69,28 @@ export default function VmProtectionPanel({ api, node, vm, actor, canManage, con
                         size="small"
                         pagination={false}
                         dataSource={snapshots.data ?? []}
-                        empty={<span className="muted">暂无快照记录</span>}
+                        empty={<span className="muted">{t('vmProt.noSnaps')}</span>}
                         scroll={{ x: 680 }}
                         columns={[
                             {
-                                title: '快照名称',
+                                title: t('vmProt.colSnapName'),
                                 dataIndex: 'name',
                                 render: (name: string, row: VmSnapshot) => <span className="table-actions">
                                     <span className="mono">{name}</span>
-                                    {row.isCurrent && <Tag size="small" color="green">当前</Tag>}
+                                    {row.isCurrent && <Tag size="small" color="green">{t('vmProt.currentTag')}</Tag>}
                                 </span>,
                             },
-                            { title: '状态', dataIndex: 'state', render: (value: string) => value || '—' },
-                            { title: '父快照', dataIndex: 'parentName', render: (value: string) => value ? <span className="mono">{value}</span> : '—' },
-                            { title: '备注', dataIndex: 'description', render: (value: string) => value || '—' },
-                            { title: '创建时间', dataIndex: 'createdAt', render: (value: string) => formatDate(value) },
+                            { title: t('vmList.colState'), dataIndex: 'state', render: (value: string) => value || '—' },
+                            { title: t('vmProt.colParent'), dataIndex: 'parentName', render: (value: string) => value ? <span className="mono">{value}</span> : '—' },
+                            { title: t('advOps.colNotes'), dataIndex: 'description', render: (value: string) => value || '—' },
+                            { title: t('operations.createdAt'), dataIndex: 'createdAt', render: (value: string) => formatDate(value, locale) },
                             {
-                                title: '操作',
+                                title: t('vmList.colActions'),
                                 key: 'actions',
                                 width: 150,
                                 render: (_: unknown, row: VmSnapshot) => canSnapshot ? <div className="table-actions">
-                                    <Button size="small" icon={<IconRefresh />} onClick={() => setSnapRevert(row)}>回滚</Button>
-                                    <Button size="small" type="danger" icon={<IconDelete />} onClick={() => setSnapDelete(row)}>删除</Button>
+                                    <Button size="small" icon={<IconRefresh />} onClick={() => setSnapRevert(row)}>{t('vmProt.revert')}</Button>
+                                    <Button size="small" type="danger" icon={<IconDelete />} onClick={() => setSnapDelete(row)}>{t('common.delete')}</Button>
                                 </div> : <span className="muted">—</span>,
                             },
                         ]}
@@ -99,16 +99,16 @@ export default function VmProtectionPanel({ api, node, vm, actor, canManage, con
             </div>
         </section>
 
-        <section className="panel" aria-label="独立磁盘备份">
+        <section className="panel" aria-label={t('vmProt.backupAria')}>
             <div className="panel-heading">
-                <h2><span className="panel-title-icon"><IconSave aria-hidden="true" /></span>独立备份</h2>
+                <h2><span className="panel-title-icon"><IconSave aria-hidden="true" /></span>{t('vmProt.backupTitle')}</h2>
                 <div className="heading-actions">
-                    {canBackup && <Button theme="solid" icon={<IconPlus />} onClick={() => setBackupCreateOpen(true)}>立即备份</Button>}
+                    {canBackup && <Button theme="solid" icon={<IconPlus />} onClick={() => setBackupCreateOpen(true)}>{t('vmProt.backupNow')}</Button>}
                     <RefreshButton loading={backups.loading} onClick={backups.refresh} />
                 </div>
             </div>
             <div className="panel-body page-stack">
-                <p className="muted">通过 qemu-img 导出独立 qcow2 副本并校验 SHA-256；开启删除保护的虚拟机将阻止覆盖恢复。</p>
+                <p className="muted">{t('vmProt.backupDesc')}</p>
                 <ErrorNotice message={backups.error} />
                 {backups.loading && !backups.data ? <LoadingPanel /> : (
                     <Table<VmBackup>
@@ -116,34 +116,34 @@ export default function VmProtectionPanel({ api, node, vm, actor, canManage, con
                         size="small"
                         pagination={false}
                         dataSource={backups.data ?? []}
-                        empty={<span className="muted">暂无备份副本</span>}
+                        empty={<span className="muted">{t('vmProt.noBackups')}</span>}
                         scroll={{ x: 820 }}
                         columns={[
                             {
-                                title: '备份 ID',
+                                title: t('vmProt.colBackupId'),
                                 dataIndex: 'backupId',
                                 render: (value: string, row: VmBackup) => <span className="table-actions">
-                                    <CopyValue value={value} label="备份 ID" display={value.slice(0, 12)} />
-                                    {row.policyId && <Tag size="small" color="blue">定时</Tag>}
+                                    <CopyValue value={value} label={t('vmProt.colBackupId')} display={value.slice(0, 12)} />
+                                    {row.policyId && <Tag size="small" color="blue">{t('vmProt.scheduledTag')}</Tag>}
                                 </span>,
                             },
-                            { title: '大小', dataIndex: 'sizeBytes', render: (value: number) => formatBytes(value) },
+                            { title: t('storage.colSize'), dataIndex: 'sizeBytes', render: (value: number) => formatBytes(value) },
                             {
                                 title: 'SHA-256',
                                 dataIndex: 'diskSha256',
                                 render: (value: string) => <CopyValue value={value} label="SHA-256" display={value.slice(0, 12)} />,
                             },
-                            { title: '备注', dataIndex: 'description', render: (value: string) => value || '—' },
-                            { title: '创建者', dataIndex: 'actorName' },
-                            { title: '创建时间', dataIndex: 'createdAt', render: (value: string) => formatDate(value) },
-                            { title: '过期时间', dataIndex: 'expiresAt', render: (value?: string | null) => value ? formatDate(value) : '永久保留' },
+                            { title: t('advOps.colNotes'), dataIndex: 'description', render: (value: string) => value || '—' },
+                            { title: t('vmProt.colCreator'), dataIndex: 'actorName' },
+                            { title: t('operations.createdAt'), dataIndex: 'createdAt', render: (value: string) => formatDate(value, locale) },
+                            { title: t('vmProt.colExpires'), dataIndex: 'expiresAt', render: (value?: string | null) => value ? formatDate(value, locale) : t('vmProt.neverExpire') },
                             {
-                                title: '操作',
+                                title: t('vmList.colActions'),
                                 key: 'actions',
                                 width: 150,
                                 render: (_: unknown, row: VmBackup) => canBackup ? <div className="table-actions">
-                                    <Button size="small" icon={<IconRefresh />} onClick={() => setBackupRestore(row)}>恢复</Button>
-                                    <Button size="small" type="danger" icon={<IconDelete />} onClick={() => setBackupDelete(row)}>删除</Button>
+                                    <Button size="small" icon={<IconRefresh />} onClick={() => setBackupRestore(row)}>{t('vmProt.restore')}</Button>
+                                    <Button size="small" type="danger" icon={<IconDelete />} onClick={() => setBackupDelete(row)}>{t('common.delete')}</Button>
                                 </div> : <span className="muted">—</span>,
                             },
                         ]}
@@ -222,6 +222,7 @@ function BackupPolicyCard({ api, node, vm, policy, loading, error, canEdit, onCh
     canEdit: boolean;
     onChanged: () => void;
 }) {
+    const { locale, t } = useI18n();
     const [enabled, setEnabled] = useState(policy?.enabled ?? false);
     const [intervalHours, setIntervalHours] = useState<number | string>(policy?.intervalHours ?? 24);
     const [retentionCount, setRetentionCount] = useState<number | string>(policy?.retentionCount ?? 7);
@@ -248,7 +249,7 @@ function BackupPolicyCard({ api, node, vm, policy, loading, error, canEdit, onCh
                 retentionCount: Math.max(1, Math.min(100, Math.round(Number(retentionCount) || 7))),
                 retentionDays: Math.max(1, Math.min(365, Math.round(Number(retentionDays) || 30))),
             });
-            Toast.success('定时备份策略已保存');
+            Toast.success(t('vmProt.policySaved'));
             onChanged();
         } catch (reason) {
             setActionError(errorMessage(reason));
@@ -263,7 +264,7 @@ function BackupPolicyCard({ api, node, vm, policy, loading, error, canEdit, onCh
         setActionError('');
         try {
             await api.deleteBackupPolicy(node, vm.name, vm.uuid);
-            Toast.success('定时备份策略已移除');
+            Toast.success(t('vmProt.policyRemoved'));
             onChanged();
         } catch (reason) {
             setActionError(errorMessage(reason));
@@ -272,40 +273,41 @@ function BackupPolicyCard({ api, node, vm, policy, loading, error, canEdit, onCh
         }
     }
 
-    return <section className="panel" aria-label="定时备份策略">
+    return <section className="panel" aria-label={t('vmProt.policyTitle')}>
         <div className="panel-heading">
-            <h2><span className="panel-title-icon"><IconClock aria-hidden="true" /></span>定时备份策略</h2>
+            <h2><span className="panel-title-icon"><IconClock aria-hidden="true" /></span>{t('vmProt.policyTitle')}</h2>
             <RefreshButton loading={loading} onClick={onChanged} />
         </div>
         <div className="panel-body page-stack">
             <ErrorNotice message={error || actionError} />
             {policy && <dl className="detail-grid">
-                <div><dt>下次执行</dt><dd>{policy.enabled ? formatDate(policy.nextRunAt) : '已暂停'}</dd></div>
-                <div><dt>上次执行</dt><dd>{policy.lastRunAt ? `${formatDate(policy.lastRunAt)}（${policy.lastStatus ?? '—'}）` : '尚未执行'}</dd></div>
+                <div><dt>{t('vmProt.nextRun')}</dt><dd>{policy.enabled ? formatDate(policy.nextRunAt, locale) : t('vmProt.paused')}</dd></div>
+                <div><dt>{t('vmProt.lastRun')}</dt><dd>{policy.lastRunAt ? `${formatDate(policy.lastRunAt, locale)}（${policy.lastStatus ?? '—'}）` : t('vmProt.neverRun')}</dd></div>
             </dl>}
             <div className="form-grid">
-                <Field label="启用定时备份" htmlFor="backup-policy-enabled">
+                <Field label={t('vmProt.enablePolicy')} htmlFor="backup-policy-enabled">
                     <Switch id="backup-policy-enabled" checked={enabled} disabled={!canEdit || busy} onChange={setEnabled} />
                 </Field>
-                <Field label="执行间隔（小时）" htmlFor="backup-policy-interval">
+                <Field label={t('vmProt.intervalLabel')} htmlFor="backup-policy-interval">
                     <InputNumber id="backup-policy-interval" min={1} max={720} precision={0} value={intervalHours} disabled={!canEdit || busy} onChange={setIntervalHours} />
                 </Field>
-                <Field label="最多保留份数" htmlFor="backup-policy-count">
+                <Field label={t('vmProt.countLabel')} htmlFor="backup-policy-count">
                     <InputNumber id="backup-policy-count" min={1} max={100} precision={0} value={retentionCount} disabled={!canEdit || busy} onChange={setRetentionCount} />
                 </Field>
-                <Field label="保留天数" htmlFor="backup-policy-days">
+                <Field label={t('vmProt.daysLabel')} htmlFor="backup-policy-days">
                     <InputNumber id="backup-policy-days" min={1} max={365} precision={0} value={retentionDays} disabled={!canEdit || busy} onChange={setRetentionDays} />
                 </Field>
             </div>
             {canEdit && <div className="table-actions">
-                <Button theme="solid" loading={busy} onClick={() => { void save(); }}>保存策略</Button>
-                {policy && <Button type="danger" loading={busy} onClick={() => { void remove(); }}>删除策略</Button>}
+                <Button theme="solid" loading={busy} onClick={() => { void save(); }}>{t('vmProt.savePolicy')}</Button>
+                {policy && <Button type="danger" loading={busy} onClick={() => { void remove(); }}>{t('vmProt.deletePolicy')}</Button>}
             </div>}
         </div>
     </section>;
 }
 
 function CreateSnapshotDialog({ api, node, vm, onClose, onAccepted }: { api: ApiClient; node: string; vm: Vm; onClose: () => void; onAccepted: (accepted: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const [snapshotName, setSnapshotName] = useState(`snap-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}`);
     const [description, setDescription] = useState('');
     const [busy, setBusy] = useState(false);
@@ -324,7 +326,7 @@ function CreateSnapshotDialog({ api, node, vm, onClose, onAccepted }: { api: Api
                 intent.key({ node, name: vm.name, uuid: vm.uuid, snapshotName: snapshotName.trim(), description: description.trim() }),
             );
             intent.reset();
-            Toast.success('快照创建任务已受理');
+            Toast.success(t('vmProt.snapCreated'));
             onAccepted(accepted);
         } catch (reason) {
             setError(errorMessage(reason));
@@ -333,17 +335,18 @@ function CreateSnapshotDialog({ api, node, vm, onClose, onAccepted }: { api: Api
         }
     }
 
-    return <ActionDialog visible title={`创建快照 · ${vm.name}`} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="确认创建">
-        <Field label="快照名称" htmlFor="snapshot-name" hint="字母或数字开头，支持字母、数字、_、.、-，最长 63 位。">
+    return <ActionDialog visible title={t('vmProt.snapDialogTitle', { name: vm.name })} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('opsSecurity.dialogRuleSubmit')}>
+        <Field label={t('vmProt.snapNameLabel')} htmlFor="snapshot-name" hint={t('vmProt.snapNameHint')}>
             <Input id="snapshot-name" value={snapshotName} maxLength={63} disabled={busy} onChange={setSnapshotName} />
         </Field>
-        <Field label="备注（可选）" htmlFor="snapshot-desc">
+        <Field label={t('vmProt.descOpt')} htmlFor="snapshot-desc">
             <Input id="snapshot-desc" value={description} maxLength={256} disabled={busy} onChange={setDescription} />
         </Field>
     </ActionDialog>;
 }
 
 function RevertSnapshotDialog({ api, node, vm, snapshot, onClose, onAccepted }: { api: ApiClient; node: string; vm: Vm; snapshot: VmSnapshot; onClose: () => void; onAccepted: (accepted: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const intent = useIntentKey();
@@ -361,7 +364,7 @@ function RevertSnapshotDialog({ api, node, vm, snapshot, onClose, onAccepted }: 
                 intent.key({ node, name: vm.name, uuid: vm.uuid, snapshot: snapshot.name }),
             );
             intent.reset();
-            Toast.success('快照回滚任务已受理');
+            Toast.success(t('vmProt.snapReverted'));
             onAccepted(accepted);
         } catch (reason) {
             setError(errorMessage(reason));
@@ -370,12 +373,13 @@ function RevertSnapshotDialog({ api, node, vm, snapshot, onClose, onAccepted }: 
         }
     }
 
-    return <ActionDialog visible title={`回滚快照 · ${snapshot.name}`} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="确认回滚">
-        <Banner type="warning" fullMode={false} closeIcon={null} description={`将虚拟机 ${vm.name} 的状态回滚到快照 ${snapshot.name}，此后的未保存更改可能丢失。`} />
+    return <ActionDialog visible title={t('vmProt.revertTitle', { name: snapshot.name })} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('vmProt.revertSubmit')}>
+        <Banner type="warning" fullMode={false} closeIcon={null} description={t('vmProt.revertWarn', { vm: vm.name, snap: snapshot.name })} />
     </ActionDialog>;
 }
 
 function DeleteSnapshotDialog({ api, node, vm, snapshot, onClose, onAccepted }: { api: ApiClient; node: string; vm: Vm; snapshot: VmSnapshot; onClose: () => void; onAccepted: (accepted: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const intent = useIntentKey();
@@ -393,7 +397,7 @@ function DeleteSnapshotDialog({ api, node, vm, snapshot, onClose, onAccepted }: 
                 intent.key({ node, name: vm.name, uuid: vm.uuid, snapshot: snapshot.name, op: 'delete' }),
             );
             intent.reset();
-            Toast.success('快照删除任务已受理');
+            Toast.success(t('vmProt.snapDeleted'));
             onAccepted(accepted);
         } catch (reason) {
             setError(errorMessage(reason));
@@ -402,12 +406,13 @@ function DeleteSnapshotDialog({ api, node, vm, snapshot, onClose, onAccepted }: 
         }
     }
 
-    return <ActionDialog visible title={`删除快照 · ${snapshot.name}`} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="确认删除">
-        <p>确认删除快照 <strong className="mono">{snapshot.name}</strong>？此操作不可撤销。</p>
+    return <ActionDialog visible title={t('vmProt.delSnapTitle', { name: snapshot.name })} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('ipam.submitDelete')}>
+        <p>{t('vmProt.delSnapConfirm', { name: snapshot.name })}</p>
     </ActionDialog>;
 }
 
 function CreateBackupDialog({ api, node, vm, onClose, onAccepted }: { api: ApiClient; node: string; vm: Vm; onClose: () => void; onAccepted: (accepted: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const [description, setDescription] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -425,7 +430,7 @@ function CreateBackupDialog({ api, node, vm, onClose, onAccepted }: { api: ApiCl
                 intent.key({ node, name: vm.name, uuid: vm.uuid, description: description.trim() }),
             );
             intent.reset();
-            Toast.success('备份任务已受理');
+            Toast.success(t('vmProt.backupCreated'));
             onAccepted(accepted);
         } catch (reason) {
             setError(errorMessage(reason));
@@ -434,14 +439,15 @@ function CreateBackupDialog({ api, node, vm, onClose, onAccepted }: { api: ApiCl
         }
     }
 
-    return <ActionDialog visible title={`立即备份 · ${vm.name}`} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="开始备份">
-        <Field label="备份备注（可选）" htmlFor="backup-desc">
+    return <ActionDialog visible title={t('vmProt.backupDialogTitle', { name: vm.name })} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('vmProt.backupDialogSubmit')}>
+        <Field label={t('vmProt.backupDescOpt')} htmlFor="backup-desc">
             <Input id="backup-desc" value={description} maxLength={256} disabled={busy} onChange={setDescription} />
         </Field>
     </ActionDialog>;
 }
 
 function RestoreBackupDialog({ api, node, vm, backup, onClose, onAccepted }: { api: ApiClient; node: string; vm: Vm; backup: VmBackup; onClose: () => void; onAccepted: (accepted: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const [force, setForce] = useState(false);
     const [start, setStart] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -461,7 +467,7 @@ function RestoreBackupDialog({ api, node, vm, backup, onClose, onAccepted }: { a
                 intent.key({ node, name: vm.name, uuid: vm.uuid, backupId: backup.backupId, force, start }),
             );
             intent.reset();
-            Toast.success('备份恢复任务已受理');
+            Toast.success(t('vmProt.backupRestored'));
             onAccepted(accepted);
         } catch (reason) {
             setError(errorMessage(reason));
@@ -470,14 +476,15 @@ function RestoreBackupDialog({ api, node, vm, backup, onClose, onAccepted }: { a
         }
     }
 
-    return <ActionDialog visible title={`恢复备份 · ${backup.backupId.slice(0, 12)}`} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="确认恢复">
-        <Banner type="warning" fullMode={false} closeIcon={null} description="将使用此备份覆盖当前系统盘；若虚拟机开启了删除保护，宿主将拒绝覆盖恢复。" />
-        <Checkbox checked={force} disabled={busy} onChange={event => setForce(Boolean(event.target.checked))}>若虚拟机正在运行，先强制断电</Checkbox>
-        <Checkbox checked={start} disabled={busy} onChange={event => setStart(Boolean(event.target.checked))}>恢复完成后自动启动虚拟机</Checkbox>
+    return <ActionDialog visible title={t('vmProt.restoreTitle', { id: backup.backupId.slice(0, 12) })} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('vmProt.restoreSubmit')}>
+        <Banner type="warning" fullMode={false} closeIcon={null} description={t('vmProt.restoreWarn')} />
+        <Checkbox checked={force} disabled={busy} onChange={event => setForce(Boolean(event.target.checked))}>{t('vmProt.restoreForce')}</Checkbox>
+        <Checkbox checked={start} disabled={busy} onChange={event => setStart(Boolean(event.target.checked))}>{t('vmProt.restoreStart')}</Checkbox>
     </ActionDialog>;
 }
 
 function DeleteBackupDialog({ api, node, vm, backup, onClose, onAccepted }: { api: ApiClient; node: string; vm: Vm; backup: VmBackup; onClose: () => void; onAccepted: (accepted: AcceptedOperation) => void }) {
+    const { t } = useI18n();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const intent = useIntentKey();
@@ -495,7 +502,7 @@ function DeleteBackupDialog({ api, node, vm, backup, onClose, onAccepted }: { ap
                 intent.key({ node, name: vm.name, uuid: vm.uuid, backupId: backup.backupId, op: 'delete' }),
             );
             intent.reset();
-            Toast.success('备份删除任务已受理');
+            Toast.success(t('vmProt.backupDeleted'));
             onAccepted(accepted);
         } catch (reason) {
             setError(errorMessage(reason));
@@ -504,7 +511,7 @@ function DeleteBackupDialog({ api, node, vm, backup, onClose, onAccepted }: { ap
         }
     }
 
-    return <ActionDialog visible title={`删除备份 · ${backup.backupId.slice(0, 12)}`} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText="确认删除">
-        <p>确认删除备份 <strong className="mono">{backup.backupId}</strong>？宿主仅删除经过校验的受管备份文件。</p>
+    return <ActionDialog visible title={t('vmProt.delBackupTitle', { id: backup.backupId.slice(0, 12) })} busy={busy} error={error} onCancel={onClose} onSubmit={() => { void submit(); }} submitText={t('ipam.submitDelete')}>
+        <p>{t('vmProt.delBackupConfirm', { id: backup.backupId })}</p>
     </ActionDialog>;
 }

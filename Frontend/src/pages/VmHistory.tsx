@@ -4,6 +4,7 @@ import { vmPath, type ApiClient } from '../api';
 import { EmptyPanel, ErrorNotice, LoadingPanel } from '../components';
 import { finite, formatBytes, formatDate, formatNumber, formatPercent } from '../format';
 import { useResource } from '../hooks';
+import { useI18n, type MessageKey } from '../i18n';
 import { MetricChart } from '../MetricChart';
 import { Button } from '../semi';
 import './monitoring-charts.css';
@@ -22,8 +23,8 @@ interface Measurements {
 type Sample = Measurements & { time: number };
 type HistoryProps = { api: ApiClient; node: string; name: string; uuid: string };
 type Plot = {
-    title: string;
-    lines: [keyof Measurements, string][];
+    titleKey: MessageKey;
+    lines: [keyof Measurements, MessageKey][];
     format: (value: number) => string;
 };
 
@@ -31,11 +32,11 @@ const periods = [1, 24, 168] as const;
 type Hours = typeof periods[number];
 const perSecond = (value: number) => formatBytes(value) + '/s';
 const plots: Plot[] = [
-    { title: 'CPU 使用率', lines: [['cpuUsageRatio', 'CPU']], format: formatPercent },
-    { title: '内存用量', lines: [['memoryUsedBytes', '已用内存']], format: formatBytes },
-    { title: '网络吞吐', lines: [['rxBytesPerSecond', '接收'], ['txBytesPerSecond', '发送']], format: perSecond },
-    { title: '磁盘吞吐', lines: [['readBytesPerSecond', '读取'], ['writeBytesPerSecond', '写入']], format: perSecond },
-    { title: '磁盘 IOPS', lines: [['readIops', '读 IOPS'], ['writeIops', '写 IOPS']], format: formatNumber },
+    { titleKey: 'vmHist.cpuTitle', lines: [['cpuUsageRatio', 'CPU' as MessageKey]], format: formatPercent },
+    { titleKey: 'vmHist.memTitle', lines: [['memoryUsedBytes', 'vmHist.memLine']], format: formatBytes },
+    { titleKey: 'vmHist.netTitle', lines: [['rxBytesPerSecond', 'vmHist.rxLine'], ['txBytesPerSecond', 'vmHist.txLine']], format: perSecond },
+    { titleKey: 'vmHist.diskTitle', lines: [['readBytesPerSecond', 'vmHist.readLine'], ['writeBytesPerSecond', 'vmHist.writeLine']], format: perSecond },
+    { titleKey: 'vmHist.iopsTitle', lines: [['readIops', 'vmHist.readIops'], ['writeIops', 'vmHist.writeIops']], format: formatNumber },
 ];
 
 const historyColors = ['#2563eb', '#10b981'];
@@ -45,8 +46,11 @@ const historyAreas = [
 ];
 
 function HistoryChart({ plot, samples }: { plot: Plot; samples: Sample[] }) {
+    const { t } = useI18n();
+    const title = t(plot.titleKey);
     const { option, hasValues, latest } = useMemo(() => {
-        const series = plot.lines.map(([field, name], seriesIndex) => {
+        const series = plot.lines.map(([field, nameKey], seriesIndex) => {
+            const name = nameKey === ('CPU' as MessageKey) ? 'CPU' : t(nameKey);
             const data = samples.flatMap((sample, index) => {
                 const value = sample[field];
                 const point = [sample.time, finite(value) && value >= 0 ? value : null] as const;
@@ -86,10 +90,10 @@ function HistoryChart({ plot, samples }: { plot: Plot; samples: Sample[] }) {
             series,
         };
         return { option, hasValues, latest };
-    }, [plot, samples]);
+    }, [plot, samples, t]);
     return <article className="vm-plot">
-        <div className="detail-heading"><h3>{plot.title}</h3><span className="muted tabular">末次采样 · {latest}</span></div>
-        {hasValues ? <MetricChart option={option} label={plot.title + '历史趋势'} /> : <p className="muted">该时段暂无有效采样</p>}
+        <div className="detail-heading"><h3>{title}</h3><span className="muted tabular">{t('vmHist.latest', { latest })}</span></div>
+        {hasValues ? <MetricChart option={option} label={t('vmHist.trendAria', { title })} /> : <p className="muted">{t('vmHist.noValues')}</p>}
     </article>;
 }
 
@@ -99,28 +103,29 @@ export default function VmHistory(props: HistoryProps) {
 }
 
 function HistoryWindow({ api, node, name, uuid, hours, onChange }: HistoryProps & { hours: Hours; onChange: (value: Hours) => void }) {
+    const { t } = useI18n();
     const load = useCallback(async (signal: AbortSignal) => {
         const path = vmPath(node, name, '/metrics/history?uuid=' + encodeURIComponent(uuid) + '&hours=' + hours);
         const { data } = await api.request<{ points: (Measurements & { at: string })[] }>(path, 'GET', undefined, signal);
-        if (!Array.isArray(data.points)) throw new Error('未收到有效的监控数据。');
+        if (!Array.isArray(data.points)) throw new Error(t('vmHist.invalidPayload'));
         return data.points.map(point => ({ ...point, time: Date.parse(point.at) }))
             .filter(point => Number.isFinite(point.time)).sort((a, b) => a.time - b.time);
-    }, [api, node, name, uuid, hours]);
+    }, [api, node, name, uuid, hours, t]);
     const { data, loading, error, refresh } = useResource(load, 60_000);
     return <section className="panel vm-history" aria-labelledby="历史监控">
         <div className="panel-heading">
             <div>
-                <h2 id="历史监控" tabIndex={-1}><span className="panel-title-icon"><IconActivity aria-hidden="true" /></span>历史监控</h2>
-                {data && data.length > 0 && !error && <p>{formatNumber(data.length)} 个采样点 · 末次 {formatDate(data.at(-1)?.at)} · 缺失值留空</p>}
+                <h2 id="历史监控" tabIndex={-1}><span className="panel-title-icon"><IconActivity aria-hidden="true" /></span>{t('vmHist.title')}</h2>
+                {data && data.length > 0 && !error && <p>{t('vmHist.summary', { count: formatNumber(data.length), last: formatDate(data.at(-1)?.at) })}</p>}
             </div>
-            <div className="vm-period" role="group" aria-label="监控时间范围">
+            <div className="vm-period" role="group" aria-label={t('vmHist.periodAria')}>
                 {periods.map(value => <Button key={value} size="small" theme={hours === value ? 'solid' : 'borderless'}
                     aria-pressed={hours === value} onClick={() => onChange(value)}>{value === 168 ? '7d' : value + 'h'}</Button>)}
-                <Button theme="borderless" size="small" icon={<IconRefresh />} aria-label="刷新历史监控" loading={loading} onClick={refresh}>刷新</Button>
+                <Button theme="borderless" size="small" icon={<IconRefresh />} aria-label={t('vmHist.refreshAria')} loading={loading} onClick={refresh}>{t('common.refresh')}</Button>
             </div>
         </div>
         {error ? <div className="panel-body"><ErrorNotice message={error} /></div> : !data ? <LoadingPanel />
-            : !data.length ? <EmptyPanel title="暂无历史监控数据" description="该时间范围内没有有效采样点，请切换时间范围或稍后刷新。" />
-            : <div className="vm-plots">{plots.map(plot => <HistoryChart key={plot.title} plot={plot} samples={data} />)}</div>}
+            : !data.length ? <EmptyPanel title={t('vmHist.emptyTitle')} description={t('vmHist.emptyDesc')} />
+            : <div className="vm-plots">{plots.map(plot => <HistoryChart key={plot.titleKey} plot={plot} samples={data} />)}</div>}
     </section>;
 }

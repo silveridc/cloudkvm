@@ -35,9 +35,10 @@ export function formatUptime(seconds: MaybeNumber, locale: Locale = getActiveLoc
     return `${days ? `${days} ${dayUnit} ` : ''}${hours} ${hourUnit}`;
 }
 export function requireInteger(value: number | string, name: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
-    if (typeof value === 'string' && !value.trim()) throw new Error(`请输入${name}。`);
+    const locale = getActiveLocale();
+    if (typeof value === 'string' && !value.trim()) throw new Error(translate(locale, 'format.requireInput', { name }));
     const numeric = Number(value);
-    if (!Number.isSafeInteger(numeric) || numeric < min || numeric > max) throw new Error(`${name}必须是 ${min}–${max} 范围内的整数。`);
+    if (!Number.isSafeInteger(numeric) || numeric < min || numeric > max) throw new Error(translate(locale, 'format.requireIntRange', { name, min, max }));
     return numeric;
 }
 export function lines(value: string): string[] { return value.split(/[\n,]+/).map(item => item.trim()).filter(Boolean); }

@@ -38,7 +38,7 @@ export async function verifyWorkspaceUx(page, evidence) {
     const holdHost = async route => {
         await hostGate;
         try {
-            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 200100, message: '成功', time: 0, data: {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200100, message: '成功', time: 0, data: {
                 node: 'node-a', hostName: 'fixture-host', libvirtUri: 'qemu:///system', hypervisorType: 'QEMU',
                 hypervisorVersion: 'Compiled against library: libvirt 11.10.0\nUsing library: libvirt 11.10.0\nUsing API: QEMU 11.10.0\nRunning hypervisor: QEMU 10.1.0',
                 metrics: { virtualMachineDirectory: '/vms' },

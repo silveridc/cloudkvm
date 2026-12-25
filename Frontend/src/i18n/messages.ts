@@ -1,3 +1,8 @@
+import { opsEn, opsZh } from './ops';
+import { pagesEn, pagesZh } from './pages';
+import { adminEn, adminZh } from './admin';
+import { vmsEn, vmsZh } from './vms';
+
 export type Locale = 'zh-CN' | 'en-US';
 
 const zhCN = {
@@ -316,6 +321,10 @@ const zhCN = {
     'op.type.network.bridge.delete': '删除网桥',
     'op.type.network.nat.create': '创建 NAT 规则',
     'op.type.network.nat.delete': '删除 NAT 规则',
+    ...opsZh,
+    ...pagesZh,
+    ...adminZh,
+    ...vmsZh,
 };
 
 export type MessageKey = keyof typeof zhCN;
@@ -636,6 +645,10 @@ const enUS: Record<MessageKey, string> = {
     'op.type.network.bridge.delete': 'Delete bridge',
     'op.type.network.nat.create': 'Create NAT rule',
     'op.type.network.nat.delete': 'Delete NAT rule',
+    ...opsEn,
+    ...pagesEn,
+    ...adminEn,
+    ...vmsEn,
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = {

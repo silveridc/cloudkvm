@@ -1,9 +1,11 @@
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { IconCopy } from '@douyinfe/semi-icons';
+import { useI18n } from './i18n';
 import { Button, Modal, Toast } from './semi';
 import './copy-value.css';
 
 export function CopyValue({ value, label, display }: { value: string; label?: string; display?: ReactNode }) {
+    const { t } = useI18n();
     const [busy, setBusy] = useState(false);
     const [fallback, setFallback] = useState<{ value: string; message: string }>();
     const copying = useRef(false);
@@ -15,7 +17,8 @@ export function CopyValue({ value, label, display }: { value: string; label?: st
             element.select();
         }
     }, []);
-    const copyLabel = `复制${label || '字段'}`;
+    const fieldName = label || t('copy.field');
+    const copyLabel = t('copy.action', { label: fieldName });
 
     async function copy() {
         if (copying.current || !value.trim()) return;
@@ -23,13 +26,13 @@ export function CopyValue({ value, label, display }: { value: string; label?: st
         setBusy(true);
         try {
             if (!window.isSecureContext || !navigator.clipboard?.writeText) {
-                setFallback({ value, message: '当前浏览器未开放剪贴板。请使用 HTTPS 访问，或在下方选中文本手动复制。' });
+                setFallback({ value, message: t('copy.clipboardUnavailable') });
                 return;
             }
             await navigator.clipboard.writeText(value);
-            Toast.success(label ? `${label}已复制` : '已复制');
+            Toast.success(label ? t('copy.copiedNamed', { label }) : t('copy.copied'));
         } catch {
-            setFallback({ value, message: '复制失败。请允许此站点访问剪贴板后重试，或在下方选中文本手动复制。' });
+            setFallback({ value, message: t('copy.failed') });
         } finally {
             copying.current = false;
             setBusy(false);
@@ -52,10 +55,10 @@ export function CopyValue({ value, label, display }: { value: string; label?: st
             onClick={event => { event.preventDefault(); event.stopPropagation(); void copy(); }}>
             <IconCopy size="small" aria-hidden="true" />
         </button>}
-        {fallback && <Modal visible title={`手动复制${label || '字段'}`} width="min(520px, calc(100vw - 32px))" motion={false} onCancel={closeFallback}
-            footer={<Button onClick={closeFallback}>关闭</Button>}>
-            <p id={helpId} className="copy-value-help">{fallback.message}使用 Ctrl+C（macOS 为 ⌘C）或系统复制菜单。</p>
-            <textarea className="copy-value-manual" aria-label={`${label || '字段'}完整值`} aria-describedby={helpId} readOnly value={fallback.value} rows={3}
+        {fallback && <Modal visible title={t('copy.manualTitle', { label: fieldName })} width="min(520px, calc(100vw - 32px))" motion={false} onCancel={closeFallback}
+            footer={<Button onClick={closeFallback}>{t('copy.close')}</Button>}>
+            <p id={helpId} className="copy-value-help">{t('copy.manualHint', { message: fallback.message })}</p>
+            <textarea className="copy-value-manual" aria-label={t('copy.fullValueAria', { label: fieldName })} aria-describedby={helpId} readOnly value={fallback.value} rows={3}
                 ref={selectManualValue} onFocus={event => event.currentTarget.select()} />
         </Modal>}
     </span>;

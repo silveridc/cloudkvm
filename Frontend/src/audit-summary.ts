@@ -1,3 +1,4 @@
+import { getActiveLocale, translate } from './i18n';
 import type { AuditEvent } from './resource-types';
 
 export interface AuditSummary { rows: { label: string; value: string }[]; partial: boolean }
@@ -35,14 +36,16 @@ actions.set('vm.disk.resize', shapes['vm.disk']!);
 actions.set('vm.metadata.update', shapes['vm.metadata']!);
 // Only these exact action/path/type combinations are rendered. Never stringify an unknown value.
 function safe(value: unknown, kind: Kind): string | undefined {
-    if (value === null) return '未设置';
+    const locale = getActiveLocale();
+    if (value === null) return translate(locale, 'audit.unset');
     if (kind === 'text' && typeof value === 'string') return value.split('\n').slice(0, 8).join('\n').slice(0, 1000);
     if (kind === 'number' && typeof value === 'number' && Number.isFinite(value)) return String(value);
-    if (kind === 'boolean' && typeof value === 'boolean') return value ? '是' : '否';
-    if (kind === 'strings' && Array.isArray(value) && value.length <= 256 && value.every(item => typeof item === 'string')) return value.slice(0, 32).map(item => item.slice(0, 100)).join('、').slice(0, 1000);
+    if (kind === 'boolean' && typeof value === 'boolean') return translate(locale, value ? 'audit.yes' : 'audit.no');
+    if (kind === 'strings' && Array.isArray(value) && value.length <= 256 && value.every(item => typeof item === 'string')) return value.slice(0, 32).map(item => item.slice(0, 100)).join(translate(locale, 'audit.listSep')).slice(0, 1000);
     return undefined;
 }
 export function summarizeAudit(event: Pick<AuditEvent, 'action' | 'changes'>): AuditSummary {
+    const locale = getActiveLocale();
     const shape = actions.get(event.action);
     const rows: AuditSummary['rows'] = [];
     let partial = false;
@@ -58,7 +61,7 @@ export function summarizeAudit(event: Pick<AuditEvent, 'action' | 'changes'>): A
         }
     }
     for (const [key, value] of Object.entries(event.changes)) {
-        if (['before', 'after'].includes(key) && value && typeof value === 'object' && !Array.isArray(value)) visit(value as Record<string, unknown>, key === 'before' ? '变更前 · ' : '变更后 · ');
+        if (['before', 'after'].includes(key) && value && typeof value === 'object' && !Array.isArray(value)) visit(value as Record<string, unknown>, translate(locale, key === 'before' ? 'audit.beforePrefix' : 'audit.afterPrefix'));
         else if (shape[key]) { const rendered = safe(value, shape[key]); if (rendered === undefined) partial = true; else rows.push({ label: key, value: rendered }); }
         else partial = true;
     }

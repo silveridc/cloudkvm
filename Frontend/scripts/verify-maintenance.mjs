@@ -17,7 +17,7 @@ const secondVm = { ...baseVm, name: 'db-02', uuid: '22222222-2222-4222-8222-2222
 const thirdVm = { ...baseVm, name: 'unselected-03', uuid: '33333333-3333-4333-8333-333333333333' };
 const defaultPolicy = { name: baseVm.name, uuid: baseVm.uuid, revision: 'a'.repeat(64), deleteProtection: false, autoStart: false, startupOrder: 20, startupDelaySeconds: 5, shutdownTimeoutSeconds: 60 };
 const defaultLimits = { name: baseVm.name, uuid: baseVm.uuid, nodeId, agentId, revision: 'b'.repeat(64), configOnly: false, interfaces: [{ interfaceMac: '52:54:00:12:34:56', inboundMbps: 8.003584, outboundMbps: 0, inboundKiBPerSecond: 977, outboundKiBPerSecond: 0 }], disks: [{ diskTarget: 'vda', totalBytesPerSecond: 0, readBytesPerSecond: 0, writeBytesPerSecond: 0, totalIops: 0, readIops: 0, writeIops: 0 }] };
-const envelope = data => ({ status: 200100, message: '成功', data, time: 0 });
+const envelope = data => ({ code: 200100, message: '成功', data: data ?? {}, time: 0 });
 
 export async function verifyMaintenance(browser, origin, evidence) {
     const observations = [];
@@ -42,7 +42,7 @@ export async function verifyMaintenance(browser, origin, evidence) {
             const body = request.postData() ? request.postDataJSON() : undefined;
             state.calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), method, body, key: request.headers()['idempotency-key'] });
             const ok = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(envelope(data)) });
-            const fail = (status, message) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ status: 400100, message, data: null, time: 0 }) });
+            const fail = (status, message) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: 400100, message, data: {}, time: 0 }) });
             const suffix = url.pathname.slice(prefix.length);
             if (suffix === '/auth/me') return ok({ actor: state.actor });
             if (suffix === '/clusters') return ok([{ node: 'node-a', online: true, lastSeen: stamp, virtualMachines: { count: 3 } }]);

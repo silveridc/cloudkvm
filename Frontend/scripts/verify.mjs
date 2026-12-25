@@ -133,7 +133,7 @@ const bookmark = {
     grpcStatusCode: 'FailedPrecondition', error: 'Fixture: power request rejected',
 };
 const accepted = { id: 'op-bridge', node: 'node-a', type: 'network.bridge.create', status: 'queued', createdAt: '2026-11-15T12:31:00Z' };
-const encode = data => JSON.stringify({ status: 200100, message: '成功', data, time: 0 });
+const encode = data => JSON.stringify({ code: 200100, message: '成功', data: data ?? {}, time: 0 });
 function check(condition, description) {
     assert.ok(condition, description);
     observations.push(description);
@@ -608,7 +608,7 @@ try {
         const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
         const actor = actors[token];
         requests.push({ method: request.method(), path: url.pathname, query: url.search, body, key: headers['idempotency-key'], actor: actor?.role });
-        const fail = (message, status = 409, data = null) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ status: 411001, message, data, time: 0 }) });
+        const fail = (message, status = 409, data = {}) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: 411001, message, data: data ?? {}, time: 0 }) });
         if (url.pathname === '/api/v1/admin/auth/login') {
             const loginToken = { admin: 'fixture-session', reader: 'reader-session', operator: 'operator-session', power: 'power-session', console: 'console-session', audit: 'audit-session', vmreader: 'vmreader-session' }[body.userName] || '';
             if (!loginToken || body.password !== 'fixture-passphrase') return fail('认证失败', 401);

@@ -35,14 +35,14 @@ public static class AdminResponseRegressionTests
             options.ApiVersionReader = new UrlSegmentApiVersionReader();
         });
         await using ServiceProvider services = registrations.BuildServiceProvider();
-        await VerifySuccessOverloadsAsync(services);
+        await VerifyResultOverloadsAsync(services);
         await VerifyFromResultAsync(services);
         await VerifyVersionedResponsesAsync(services);
         await VerifyVncCookieAsync(services);
-        Console.WriteLine("PASS admin responses: localized success overloads, typed and null data, error identity, accepted responses, versioned locations, intent headers and secure console cookie isolation.");
+        Console.WriteLine("PASS admin responses: unified Result overloads, code envelope, empty object data, error identity, accepted responses, versioned locations, intent headers and secure console cookie isolation.");
     }
 
-    private static async Task VerifySuccessOverloadsAsync(IServiceProvider services)
+    private static async Task VerifyResultOverloadsAsync(IServiceProvider services)
     {
         CultureInfo previous = CultureInfo.CurrentUICulture;
         try
@@ -51,37 +51,39 @@ public static class AdminResponseRegressionTests
             {
                 CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
                 string message = Localized("success_message");
-                JsonElement empty = await ReadEnvelopeAsync(services, ApiResponse.Success(), StatusCodes.Status200OK, message);
-                Check(empty.GetProperty("data").ValueKind == JsonValueKind.Null, "An empty success must retain an explicit null data field.");
+                JsonElement empty = await ReadEnvelopeAsync(services, ApiResponse.Result(), StatusCodes.Status200OK, message);
+                CheckEmptyObject(empty.GetProperty("data"), "An empty result must serialize data as {}.");
 
                 SuccessPayload payload = new("fixture-data", 7);
-                JsonResult result = ApiResponse.Success(payload);
-                Check(result.Value is Response<SuccessPayload> response && ReferenceEquals(response.Data, payload), "Inferred DTO success must retain the original typed data.");
+                JsonResult result = ApiResponse.Result(ResponseCode.Success, payload);
+                Check(result.Value is Response<SuccessPayload> response && ReferenceEquals(response.Data, payload), "Inferred DTO result must retain the original typed data.");
                 JsonElement dto = await ReadEnvelopeAsync(services, result, StatusCodes.Status200OK, message);
                 Check(dto.GetProperty("data").GetProperty("name").GetString() == payload.Name && dto.GetProperty("data").GetProperty("count").GetInt32() == payload.Count, "DTO properties must retain their values and camelCase names.");
 
-                JsonElement text = await ReadEnvelopeAsync(services, ApiResponse.Success<string>("fixture-text"), StatusCodes.Status200OK, message);
+                JsonElement text = await ReadEnvelopeAsync(services, ApiResponse.Result<string>(ResponseCode.Success, "fixture-text"), StatusCodes.Status200OK, message);
                 Check(text.GetProperty("data").GetString() == "fixture-text", "Explicit string data must not become the response message.");
-                JsonElement number = await ReadEnvelopeAsync(services, ApiResponse.Success<int>(StatusCodes.Status409Conflict), StatusCodes.Status200OK, message);
+                JsonElement number = await ReadEnvelopeAsync(services, ApiResponse.Result<int>(ResponseCode.Success, StatusCodes.Status409Conflict), StatusCodes.Status200OK, message);
                 Check(number.GetProperty("data").GetInt32() == StatusCodes.Status409Conflict, "Explicit integer data must not become the HTTP status code.");
-                JsonElement nullable = await ReadEnvelopeAsync(services, ApiResponse.Success<string?>(null), StatusCodes.Status200OK, message);
-                Check(nullable.GetProperty("data").ValueKind == JsonValueKind.Null, "An explicitly typed null must remain null data.");
-                JsonElement nullableNumber = await ReadEnvelopeAsync(services, ApiResponse.Success<int?>(null), StatusCodes.Status200OK, message);
-                Check(nullableNumber.GetProperty("data").ValueKind == JsonValueKind.Null, "A nullable value type must retain null data.");
+                JsonElement nullable = await ReadEnvelopeAsync(services, ApiResponse.Result<string?>(ResponseCode.Success, null), StatusCodes.Status200OK, message);
+                CheckEmptyObject(nullable.GetProperty("data"), "An explicitly typed null must serialize data as {}.");
+                JsonElement nullableNumber = await ReadEnvelopeAsync(services, ApiResponse.Result<int?>(ResponseCode.Success, null), StatusCodes.Status200OK, message);
+                CheckEmptyObject(nullableNumber.GetProperty("data"), "A nullable value type must serialize null data as {}.");
 
-                JsonElement customStatus = await ReadEnvelopeAsync(services, ApiResponse.Success(StatusCodes.Status201Created), StatusCodes.Status201Created, message);
-                Check(customStatus.GetProperty("data").ValueKind == JsonValueKind.Null, "The non-generic integer overload must still select an HTTP status without data.");
-                JsonElement customDataStatus = await ReadEnvelopeAsync(services, ApiResponse.Success(payload, StatusCodes.Status201Created), StatusCodes.Status201Created, message);
-                Check(customDataStatus.GetProperty("data").GetProperty("count").GetInt32() == payload.Count, "An explicit HTTP status must not change generic success data.");
+                JsonElement customStatus = await ReadEnvelopeAsync(services, ApiResponse.Result(ResponseCode.Success, httpStatusCode: StatusCodes.Status201Created), StatusCodes.Status201Created, message);
+                CheckEmptyObject(customStatus.GetProperty("data"), "An explicit HTTP status without data must serialize data as {}.");
+                JsonElement customDataStatus = await ReadEnvelopeAsync(services, ApiResponse.Result(ResponseCode.Success, payload, httpStatusCode: StatusCodes.Status201Created), StatusCodes.Status201Created, message);
+                Check(customDataStatus.GetProperty("data").GetProperty("count").GetInt32() == payload.Count, "An explicit HTTP status must not change generic result data.");
 
-                JsonElement customMessage = await ReadEnvelopeAsync(services, ApiResponse.Success("Fixture custom message"), StatusCodes.Status200OK, "Fixture custom message");
-                Check(customMessage.GetProperty("data").ValueKind == JsonValueKind.Null, "The existing string overload must still select a custom message without data.");
-                JsonElement customMessageStatus = await ReadEnvelopeAsync(services, ApiResponse.Success("Fixture custom message", StatusCodes.Status201Created), StatusCodes.Status201Created, "Fixture custom message");
-                Check(customMessageStatus.GetProperty("data").ValueKind == JsonValueKind.Null, "A custom message and integer status must not become string or integer data.");
-                JsonElement customMessageData = await ReadEnvelopeAsync(services, ApiResponse.Success("Fixture custom message", payload), StatusCodes.Status200OK, "Fixture custom message");
-                Check(customMessageData.GetProperty("data").GetProperty("name").GetString() == payload.Name, "Existing message and DTO calls must retain their overload.");
-                JsonElement explicitText = await ReadEnvelopeAsync(services, ApiResponse.Success<string>("Fixture custom message", "fixture-text", StatusCodes.Status201Created), StatusCodes.Status201Created, "Fixture custom message");
+                JsonElement customMessage = await ReadEnvelopeAsync(services, ApiResponse.Result(ResponseCode.Success, message: "Fixture custom message"), StatusCodes.Status200OK, "Fixture custom message");
+                CheckEmptyObject(customMessage.GetProperty("data"), "A custom message without data must serialize data as {}.");
+                JsonElement customMessageStatus = await ReadEnvelopeAsync(services, ApiResponse.Result(ResponseCode.Success, "Fixture custom message", StatusCodes.Status201Created), StatusCodes.Status201Created, "Fixture custom message");
+                CheckEmptyObject(customMessageStatus.GetProperty("data"), "A custom message and HTTP status must serialize data as {}.");
+                JsonElement customMessageData = await ReadEnvelopeAsync(services, ApiResponse.Result(ResponseCode.Success, payload, "Fixture custom message"), StatusCodes.Status200OK, "Fixture custom message");
+                Check(customMessageData.GetProperty("data").GetProperty("name").GetString() == payload.Name, "Message and DTO result calls must retain both.");
+                JsonElement explicitText = await ReadEnvelopeAsync(services, ApiResponse.Result<string>(ResponseCode.Success, "fixture-text", "Fixture custom message", StatusCodes.Status201Created), StatusCodes.Status201Created, "Fixture custom message");
                 Check(explicitText.GetProperty("data").GetString() == "fixture-text", "Custom-message generic calls must preserve data and the requested status.");
+                JsonElement failure = await ReadEnvelopeAsync(services, ApiResponse.Result(ResponseCode.Forbidden, "Fixture denied", StatusCodes.Status403Forbidden), StatusCodes.Status403Forbidden, "Fixture denied", ResponseCode.Forbidden);
+                CheckEmptyObject(failure.GetProperty("data"), "A failure without data must serialize data as {}.");
             }
         }
         finally
@@ -104,15 +106,15 @@ public static class AdminResponseRegressionTests
         JsonElement number = await ReadEnvelopeAsync(services, CreateController(services).Map(AdminServiceResult<int>.Ok(StatusCodes.Status409Conflict)), StatusCodes.Status200OK, message);
         Check(number.GetProperty("data").GetInt32() == StatusCodes.Status409Conflict, "Generic FromResult must keep integer data separate from HTTP status codes.");
         JsonElement nullable = await ReadEnvelopeAsync(services, CreateController(services).Map(AdminServiceResult<string?>.Ok(null)), StatusCodes.Status200OK, message);
-        Check(nullable.GetProperty("data").ValueKind == JsonValueKind.Null, "Generic FromResult must preserve null data.");
+        CheckEmptyObject(nullable.GetProperty("data"), "Generic FromResult must serialize null data as {}.");
         JsonElement empty = await ReadEnvelopeAsync(services, CreateController(services).Map(AdminServiceResult.Ok()), StatusCodes.Status200OK, message);
-        Check(empty.GetProperty("data").ValueKind == JsonValueKind.Null, "Non-generic FromResult must return an empty success envelope.");
+        CheckEmptyObject(empty.GetProperty("data"), "Non-generic FromResult must return an empty object data envelope.");
 
         AdminServiceResult failure = AdminServiceResult.Fail("Fixture denial", ResponseCode.Forbidden, StatusCodes.Status403Forbidden);
         IActionResult failed = CreateController(services).Map(failure);
         Check(ReferenceEquals(failed, failure.ErrorResult), "A non-generic failure must return the original error result.");
         JsonElement denied = await ReadEnvelopeAsync(services, failed, StatusCodes.Status403Forbidden, "Fixture denial", ResponseCode.Forbidden);
-        Check(denied.GetProperty("data").ValueKind == JsonValueKind.Null, "A non-generic failure must preserve null error data.");
+        CheckEmptyObject(denied.GetProperty("data"), "A non-generic failure must serialize empty error data as {}.");
 
         ResponseController failedController = CreateController(services);
         failedController.Response.Headers.Location = "/fixture-existing-location";
@@ -232,11 +234,16 @@ public static class AdminResponseRegressionTests
         body.Position = 0;
         using JsonDocument document = await JsonDocument.ParseAsync(body);
         JsonElement envelope = document.RootElement.Clone();
-        Check(envelope.ValueKind == JsonValueKind.Object && envelope.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).SequenceEqual(new[] { "data", "message", "status", "time" }), "The response must retain exactly the four camelCase envelope properties.");
-        Check(envelope.GetProperty("status").GetInt32() == (int)code && envelope.GetProperty("message").GetString() == message, "The response must retain its business code and selected message.");
+        Check(envelope.ValueKind == JsonValueKind.Object && envelope.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).SequenceEqual(new[] { "code", "data", "message", "time" }), "The response must retain exactly the four camelCase envelope properties.");
+        Check(envelope.GetProperty("code").GetInt32() == (int)code && envelope.GetProperty("message").GetString() == message, "The response must retain its business code and selected message.");
         long time = envelope.GetProperty("time").GetInt64();
         Check(time > 0 && time <= DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "The response timestamp must remain Unix seconds rather than milliseconds.");
         return envelope;
+    }
+
+    private static void CheckEmptyObject(JsonElement element, string message)
+    {
+        Check(element.ValueKind == JsonValueKind.Object && !element.EnumerateObject().Any(), message);
     }
 
     private static string Localized(string key)
