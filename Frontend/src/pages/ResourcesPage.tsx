@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { IconAlertCircle, IconClock, IconDelete, IconPlus, IconServer, IconSetting, IconTickCircle } from '@douyinfe/semi-icons';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table/interface';
 import { ApiError, canAccessNode, errorMessage, hasPermission } from '../api';
-import { getActiveLocale, translate, useI18n } from '../i18n';
+import { getActiveLocale, translate, translateApiMessage, useI18n } from '../i18n';
 import AgentBindingDialog from './AgentBindingDialog';
 import HostDiagnostics from './HostDiagnostics';
 import type { ApiClient } from '../api';
@@ -241,7 +241,7 @@ function NodesDirectory({ api, canManage, onOpenNode, actor }: { api: ApiClient;
         </section>
         {binding && <AgentBindingDialog api={api} node={binding} canBind={hasPermission(actor, 'access.manage')} onClose={() => { setBinding(undefined); nodes.refresh(); }} />}
         {diagnostics && canDiagnose && !nodes.error && nodes.data?.some(node => node.id === diagnostics.id && node.name === diagnostics.name && node.agentId === diagnostics.agentId && node.enabled) && <HostDiagnostics key={diagnostics.id} api={api} node={diagnostics.name} onClose={() => setDiagnostics(undefined)} />}
-        {checked && <section className="panel" aria-labelledby="node-check-heading"><div className="panel-heading"><div className="detail-heading"><h2 id="node-check-heading">{t('resources.checkHeading', { node: checked.node })}</h2><CheckBadge check={checked.result} /></div></div><div className="panel-body"><p>{checked.result.message || t(checked.result.reachable ? 'resources.checkOkMsg' : 'resources.checkFailMsg')}</p><dl className="detail-grid host-detail-grid">
+        {checked && <section className="panel" aria-labelledby="node-check-heading"><div className="panel-heading"><div className="detail-heading"><h2 id="node-check-heading">{t('resources.checkHeading', { node: checked.node })}</h2><CheckBadge check={checked.result} /></div></div><div className="panel-body"><p>{checked.result.message ? translateApiMessage(checked.result.message, locale) : t(checked.result.reachable ? 'resources.checkOkMsg' : 'resources.checkFailMsg')}</p><dl className="detail-grid host-detail-grid">
             <div><dt>{t('resources.checkTime')}</dt><dd>{formatDate(checked.result.checkedAt, locale)}</dd></div><div><dt>{t('resources.checkLatency')}</dt><dd>{checked.result.latencyMs == null ? '—' : t('resources.msUnit', { value: formatNumber(checked.result.latencyMs) })}</dd></div>
             <div><dt>{t('resources.hostName')}</dt><dd><CopyValue value={checked.result.hostName || ''} label={t('resources.hostName')} display={checked.result.hostName || t('access.notProvided')} /></dd></div><div><dt>{t('resources.agentVersion')}</dt><dd>{checked.result.agentVersion || t('access.notProvided')}</dd></div>
             <div><dt>{t('resources.checkStatus')}</dt><dd className="mono">{checked.result.status}</dd></div><div><dt>{t('resources.inventoryCap')}</dt><dd>{t(checked.result.inventorySupported ? 'resources.inventoryYes' : 'resources.inventoryNo')}</dd></div>

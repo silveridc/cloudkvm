@@ -243,9 +243,9 @@ public static class Program
         await app.Services.GetRequiredService<IpamStore>().InitializeAsync(app.Lifetime.ApplicationStopping);
         await app.Services.GetRequiredService<NodeRegistry>().RefreshAsync(app.Lifetime.ApplicationStopping);
 
-        string[] supportedCultures = ["zh-CN", "en-US"];
+        string[] supportedCultures = ["en-US"];
         app.UseRequestLocalization(new RequestLocalizationOptions()
-            .SetDefaultCulture("zh-CN")
+            .SetDefaultCulture("en-US")
             .AddSupportedCultures(supportedCultures)
             .AddSupportedUICultures(supportedCultures));
         app.UseSwagger();

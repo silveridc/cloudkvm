@@ -1,5 +1,5 @@
 import type { AdminActor, AdminLogin, CurrentAdmin } from './resource-types';
-import { getActiveLocale, translate } from './i18n';
+import { getActiveLocale, translate, translateApiMessage } from './i18n';
 import type {
     AcceptedOperation, Bridge, BridgeType, ClusterNode, ConfigUpdate, CreateNatRequest,
     CreateVmRequest, HostStatus, NatRule, Operation, OperationSummary, PowerAction,
@@ -60,10 +60,17 @@ function validateApiPath(path: string): void {
 }
 function detailMessage(data: unknown): string {
     if (!data || typeof data !== 'object') return '';
+    const locale = getActiveLocale();
     if ('errors' in data && data.errors && typeof data.errors === 'object') {
-        return Object.entries(data.errors).map(([field, values]) => `${field}: ${Array.isArray(values) ? values.join('；') : String(values)}`).join('\n');
+        return Object.entries(data.errors).map(([field, values]) => {
+            const sep = locale === 'zh-CN' ? '；' : '; ';
+            const items = Array.isArray(values)
+                ? values.map(value => translateApiMessage(String(value), locale)).join(sep)
+                : translateApiMessage(String(values), locale);
+            return `${field}: ${items}`;
+        }).join('\n');
     }
-    return 'detail' in data && typeof data.detail === 'string' ? data.detail : '';
+    return 'detail' in data && typeof data.detail === 'string' ? translateApiMessage(data.detail, locale) : '';
 }
 
 export class ApiClient {
@@ -91,7 +98,8 @@ export class ApiClient {
             catch { throw new ApiError(translate(getActiveLocale(), 'api.unparseable', { status: response.status }), response.status); }
             if (!response.ok || envelope.code !== 200100) {
                 const details = detailMessage(envelope.data);
-                throw new ApiError(`${envelope.message || `HTTP ${response.status}`}${details ? `\n${details}` : ''}`, response.status, envelope.data);
+                const message = envelope.message ? translateApiMessage(envelope.message, getActiveLocale()) : `HTTP ${response.status}`;
+                throw new ApiError(`${message}${details ? `\n${details}` : ''}`, response.status, envelope.data);
             }
             if (envelope.data == null) {
                 if (method === 'DELETE' && !path.startsWith(`${ADMIN_API_PREFIX}/clusters/`)) return { data: { deleted: true } as T, location: response.headers.get('Location') };

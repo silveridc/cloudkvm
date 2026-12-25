@@ -166,7 +166,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
 
     public async Task<RegionResource> SaveRegionAsync(string? id, RegionInput input, AdminActor actor, string correlation, CancellationToken cancellationToken)
     {
-        string name = Text(input.Name, "区域名称", 100);
+        string name = Text(input.Name, "Region name", 100);
         string description = OptionalText(input.Description, 1000);
         string key = id ?? Guid.NewGuid().ToString("N");
         return await MutateAsync(
@@ -207,7 +207,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
                             cancellationToken);
                     if (changed != 1)
                     {
-                        throw Conflict("资源已被其他请求修改，请刷新后重试。");
+                        throw Conflict("The resource was modified by another request. Refresh and try again.");
                     }
                 }
 
@@ -219,7 +219,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
 
     public async Task<NodeGroupResource> SaveGroupAsync(string? id, NodeGroupInput input, AdminActor actor, string correlation, CancellationToken cancellationToken)
     {
-        string name = Text(input.Name, "节点组名称", 100);
+        string name = Text(input.Name, "Node group name", 100);
         string description = OptionalText(input.Description, 1000);
         string? regionId = OptionalId(input.RegionId);
         string key = id ?? Guid.NewGuid().ToString("N");
@@ -228,7 +228,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
             {
                 if (regionId is not null && !await context.Regions.AnyAsync(row => row.Id == regionId, cancellationToken))
                 {
-                    throw Invalid("区域不存在。");
+                    throw Invalid("Region does not exist.");
                 }
 
                 NodeGroupResource? before = null;
@@ -239,7 +239,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
                     Revision(input.Revision, before.Revision);
                     if (before.RegionId != regionId && await context.Nodes.AnyAsync(node => node.GroupId == id, cancellationToken))
                     {
-                        throw Conflict("节点组已有节点，不能直接更换其区域。");
+                        throw Conflict("Node group already contains nodes; its region cannot be changed directly.");
                     }
                 }
 
@@ -272,7 +272,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
                             cancellationToken);
                     if (changed != 1)
                     {
-                        throw Conflict("资源已被其他请求修改，请刷新后重试。");
+                        throw Conflict("The resource was modified by another request. Refresh and try again.");
                     }
                 }
 
@@ -285,19 +285,19 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
     public async Task<NodeResource> SaveNodeAsync(string? id, NodeInput input, AdminActor actor, string correlation, CancellationToken cancellationToken)
     {
         string? name = id is null ? ValidateNodeName(input.Name) : null;
-        string displayName = Text(input.DisplayName, "显示名称", 100);
+        string displayName = Text(input.DisplayName, "Display name", 100);
         string address = ValidateAddress(input.Address);
         string? regionId = OptionalId(input.RegionId);
         string? groupId = OptionalId(input.GroupId);
         string? token = string.IsNullOrWhiteSpace(input.RpcToken) ? null : input.RpcToken;
         if (token?.Length > 4096 || token?.Any(character => character < ' ' || character > '~') == true)
         {
-            throw Invalid("RPC 令牌必须为可打印 ASCII 字符，且长度不得超过 4096。");
+            throw Invalid("RPC token must contain printable ASCII characters and be at most 4096 characters.");
         }
 
         if (id is null && token is null)
         {
-            throw Invalid("创建节点必须提供 RPC 令牌。");
+            throw Invalid("An RPC token is required when creating a node.");
         }
 
         string key = id ?? Guid.NewGuid().ToString("N");
@@ -306,7 +306,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
             {
                 if (regionId is not null && !await context.Regions.AnyAsync(row => row.Id == regionId, cancellationToken))
                 {
-                    throw Invalid("区域不存在。");
+                    throw Invalid("Region does not exist.");
                 }
 
                 if (groupId is not null)
@@ -314,12 +314,12 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
                     NodeGroupRow? group = await context.NodeGroups.AsNoTracking().SingleOrDefaultAsync(row => row.Id == groupId, cancellationToken);
                     if (group is null)
                     {
-                        throw Invalid("节点组不存在。");
+                        throw Invalid("Node group does not exist.");
                     }
 
                     if (group.RegionId != regionId)
                     {
-                        throw Invalid("节点与节点组必须属于同一区域。");
+                        throw Invalid("Node and node group must belong to the same region.");
                     }
                 }
 
@@ -385,7 +385,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
                             cancellationToken);
                     if (changed != 1)
                     {
-                        throw Conflict("资源已被其他请求修改，请刷新后重试。");
+                        throw Conflict("The resource was modified by another request. Refresh and try again.");
                     }
                 }
 
@@ -397,11 +397,11 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
 
     public async Task<ImageResource> SaveImageAsync(string? id, ImageInput input, AdminActor actor, string correlation, CancellationToken cancellationToken)
     {
-        string name = Text(input.Name, "镜像名称", 100);
+        string name = Text(input.Name, "Image name", 100);
         string file = input.File ?? string.Empty;
         if (!_imageFile.IsMatch(file) || input.Architecture != "x86_64")
         {
-            throw Invalid("镜像必须为安全的 qcow2 文件名，架构必须为 x86_64。");
+            throw Invalid("Image must be a safe qcow2 file name and architecture must be x86_64.");
         }
 
         string family = OptionalText(input.OsFamily, 100);
@@ -455,7 +455,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
                             cancellationToken);
                     if (changed != 1)
                     {
-                        throw Conflict("资源已被其他请求修改，请刷新后重试。");
+                        throw Conflict("The resource was modified by another request. Refresh and try again.");
                     }
                 }
 
@@ -538,7 +538,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
 
                 if (!deleted)
                 {
-                    throw Conflict("资源已被其他请求修改，请刷新后重试。");
+                    throw Conflict("The resource was modified by another request. Refresh and try again.");
                 }
 
                 // Directory deletion never removes a VM, disk, or physical backing image.
@@ -560,7 +560,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
                         cancellationToken);
                 if (changed != 1)
                 {
-                    throw Conflict("探测期间节点配置已变化，请重新检查。");
+                    throw Conflict("Node configuration changed during probe. Check again.");
                 }
 
                 await AuditAsync(context, actor, "node.check", id, correlation, null, check, cancellationToken);
@@ -582,7 +582,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
         }
         catch (Exception exception) when (ControlDatabase.IsUniqueViolation(exception) || ControlDatabase.IsForeignKeyViolation(exception))
         {
-            throw Conflict(ControlDatabase.IsUniqueViolation(exception) ? "名称或文件名已存在。" : "资源仍被引用，或关联资源已变化。");
+            throw Conflict(ControlDatabase.IsUniqueViolation(exception) ? "Name or file name already exists." : "Resource is still referenced or a related resource changed.");
         }
     }
 
@@ -651,7 +651,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
         string result = value?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(result) || result.Length > limit || result.Any(char.IsControl))
         {
-            throw Invalid($"{name}不能为空，且长度不得超过 {limit}。");
+            throw Invalid($"{name} is required and must be at most {limit} characters.");
         }
 
         return result;
@@ -662,7 +662,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
         string result = value?.Trim() ?? string.Empty;
         if (result.Length > limit)
         {
-            throw Invalid($"说明长度不得超过 {limit}。");
+            throw Invalid($"Description must be at most {limit} characters.");
         }
 
         return result;
@@ -677,7 +677,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
     {
         if (requested != actual || requested < 1)
         {
-            throw Conflict("资源已被其他请求修改，请刷新后重试。");
+            throw Conflict("The resource was modified by another request. Refresh and try again.");
         }
     }
 
@@ -685,7 +685,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
     {
         if (name is null || !_nodeName.IsMatch(name))
         {
-            throw Invalid("节点名称必须为 1–63 个字母、数字、点、下划线或短横线。");
+            throw Invalid("Node name must be 1-63 letters, digits, dots, underscores, or hyphens.");
         }
 
         return name.ToLowerInvariant();
@@ -695,7 +695,7 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
     {
         if (address is null || address.Length > 2048 || address.Any(character => char.IsControl(character) || char.IsWhiteSpace(character)) || !Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) || uri.AbsolutePath != "/")
         {
-            throw Invalid("节点地址必须为 HTTPS 根地址，不能包含路径、凭据、查询或片段。");
+            throw Invalid("Node address must be an HTTPS root URL without path, credentials, query, or fragment.");
         }
 
         return uri.GetLeftPart(UriPartial.Authority);
@@ -713,6 +713,6 @@ public sealed partial class ResourceStore(ControlDatabase database, IDataProtect
 
     private static ResourceException Missing()
     {
-        return new("资源不存在。", StatusCodes.Status404NotFound);
+        return new("Resource not found.", StatusCodes.Status404NotFound);
     }
 }

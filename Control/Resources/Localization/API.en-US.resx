@@ -118,7 +118,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="bad_requests" xml:space="preserve">
-    <value>Request is Error</value>
+    <value>Bad Request</value>
   </data>
   <data name="display_flag" xml:space="preserve">
     <value>US</value>
@@ -127,7 +127,7 @@
     <value>en-us</value>
   </data>
   <data name="route_not_found" xml:space="preserve">
-    <value>Request URL Error</value>
+    <value>Not Found</value>
   </data>
   <data name="success_message" xml:space="preserve">
     <value>Success</value>

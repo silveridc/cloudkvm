@@ -61,7 +61,7 @@ public sealed class AdminRequestGuardMiddleware(RequestDelegate next)
         if (IsMutation(context.Request.Method) && !IsMetadataOnly(context, endpoint) && nodeName is not null
             && nodes.TryGetNode(nodeName, out NodeConnection? connection) && connection?.Maintenance == true)
         {
-            await Response.WriteAsync(context, "节点处于维护模式，暂不接受宿主变更。", ResponseCode.Conflict, StatusCodes.Status409Conflict);
+            await Response.WriteAsync(context, "Node is in maintenance mode and is not accepting host changes.", ResponseCode.Conflict, StatusCodes.Status409Conflict);
             return;
         }
 

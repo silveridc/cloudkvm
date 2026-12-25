@@ -182,12 +182,12 @@ public sealed class ClusterManagementService(
         if (request is null || !Guid.TryParseExact(request.Uuid, "D", out Guid uuid) || uuid == Guid.Empty || request.ConfigurationFingerprint is not { Length: 64 } fingerprint
             || !fingerprint.All(char.IsAsciiHexDigit))
         {
-            return AdminServiceResult<OperationResponse>.ValidationError("adoption", "请先获取当前虚拟机的接管预检，确认 UUID 和配置版本。");
+            return AdminServiceResult<OperationResponse>.ValidationError("adoption", "Load the VM adoption preview first to confirm its UUID and configuration revision.");
         }
 
         if (request.Full && (request.StorageFingerprint is not { Length: 64 } storageFingerprint || !storageFingerprint.All(char.IsAsciiHexDigit)))
         {
-            return AdminServiceResult<OperationResponse>.ValidationError("storageFingerprint", "完全接管需要当前存储预检指纹，请刷新预检并确认接管资源。");
+            return AdminServiceResult<OperationResponse>.ValidationError("storageFingerprint", "Full adoption requires the current storage preview fingerprint. Refresh the preview and confirm the storage scope.");
         }
 
         if (!clusterClientFactory.TryCreate(node, out ClusterAgent.ClusterAgentClient? client) || client is null)
@@ -598,10 +598,10 @@ public sealed class ClusterManagementService(
         return exception.StatusCode switch
         {
             Grpc.Core.StatusCode.NotFound => AdminServiceResult<T>.NotFound(),
-            Grpc.Core.StatusCode.InvalidArgument => AdminServiceResult<T>.ValidationError("adoption", "虚拟机名称或接管预检信息无效。"),
-            Grpc.Core.StatusCode.FailedPrecondition or Grpc.Core.StatusCode.Aborted => AdminServiceResult<T>.Fail("节点未开放配置接管，或虚拟机配置已发生变化。请重新预检后确认。", ResponseCode.Conflict, StatusCodes.Status409Conflict),
-            Grpc.Core.StatusCode.PermissionDenied => AdminServiceResult<T>.Fail("节点拒绝接管此虚拟机配置。", ResponseCode.Forbidden, StatusCodes.Status403Forbidden),
-            Grpc.Core.StatusCode.Unimplemented => AdminServiceResult<T>.Fail("节点代理尚不支持配置接管，请先升级代理。", ResponseCode.ServiceUnavailable, StatusCodes.Status501NotImplemented),
+            Grpc.Core.StatusCode.InvalidArgument => AdminServiceResult<T>.ValidationError("adoption", "Virtual machine name or adoption preview data is invalid."),
+            Grpc.Core.StatusCode.FailedPrecondition or Grpc.Core.StatusCode.Aborted => AdminServiceResult<T>.Fail("Adoption is disabled on the node or the VM configuration changed. Refresh the preview and confirm again.", ResponseCode.Conflict, StatusCodes.Status409Conflict),
+            Grpc.Core.StatusCode.PermissionDenied => AdminServiceResult<T>.Fail("The node rejected adopting this virtual machine configuration.", ResponseCode.Forbidden, StatusCodes.Status403Forbidden),
+            Grpc.Core.StatusCode.Unimplemented => AdminServiceResult<T>.Fail("The node agent does not support VM adoption yet. Upgrade the agent first.", ResponseCode.ServiceUnavailable, StatusCodes.Status501NotImplemented),
             _ => AdminServiceResult<T>.ClusterError(exception),
         };
     }

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { messages, type Locale, type MessageKey } from './messages';
 
 export type { Locale, MessageKey } from './messages';
+export { translateApiMessage } from './api-messages';
 
 const storageKey = 'kvmcontrol.locale';
 let activeLocale: Locale = 'zh-CN';

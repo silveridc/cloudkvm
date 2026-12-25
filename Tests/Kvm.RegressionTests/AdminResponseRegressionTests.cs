@@ -51,6 +51,7 @@ public static class AdminResponseRegressionTests
             {
                 CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
                 string message = Localized("success_message");
+                Check(message == "Success", "API response messages must resolve to English regardless of UI culture.");
                 JsonElement empty = await ReadEnvelopeAsync(services, ApiResponse.Result(), StatusCodes.Status200OK, message);
                 CheckEmptyObject(empty.GetProperty("data"), "An empty result must serialize data as {}.");
 

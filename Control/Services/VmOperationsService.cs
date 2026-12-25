@@ -15,7 +15,7 @@ public sealed class VmOperationsService(ResourceStore resources, IClusterClientF
     {
         if (!ValidTarget(name, uuid))
         {
-            return AdminServiceResult<VmPolicyResponse>.ValidationError("expectedUuid", "请提供当前虚拟机名称和 UUID。");
+            return AdminServiceResult<VmPolicyResponse>.ValidationError("expectedUuid", "Provide the current virtual machine name and UUID.");
         }
 
         NodeResource identity = await resources.GetNodeIdentityAsync(node, cancellationToken);
@@ -40,7 +40,7 @@ public sealed class VmOperationsService(ResourceStore resources, IClusterClientF
         if (input is null || !ValidTarget(name, input.ExpectedUuid) || input.Revision is not { Length: 64 } || !input.Revision.All(Uri.IsHexDigit)
             || input.StartupOrder is < 0 or > 999 || input.StartupDelaySeconds is < 0 or > 300 || input.ShutdownTimeoutSeconds is < 1 or > 600)
         {
-            return AdminServiceResult<VmPolicyResponse>.ValidationError("policy", "请提供有效 UUID、当前 revision 和范围内的策略值。");
+            return AdminServiceResult<VmPolicyResponse>.ValidationError("policy", "Provide a valid UUID, current revision, and in-range policy values.");
         }
 
         NodeResource identity = await resources.GetNodeIdentityAsync(node, cancellationToken);
@@ -79,12 +79,12 @@ public sealed class VmOperationsService(ResourceStore resources, IClusterClientF
             || input.Targets.Select(target => target.Name).Distinct(StringComparer.Ordinal).Count() != input.Targets.Count
             || input.Targets.Select(target => target.Uuid).Distinct(StringComparer.OrdinalIgnoreCase).Count() != input.Targets.Count)
         {
-            return AdminServiceResult<OperationResponse>.ValidationError("targets", "请选择 1–50 台不重复的虚拟机，提供 UUID，并指定 start 或 shutdown。");
+            return AdminServiceResult<OperationResponse>.ValidationError("targets", "Select 1-50 unique virtual machines with valid UUIDs and specify start or shutdown.");
         }
 
         if (actor is null || !actor.Can("vm.power", node))
         {
-            return AdminServiceResult<OperationResponse>.Fail("没有虚拟机电源操作权限。", ResponseCode.Forbidden, StatusCodes.Status403Forbidden);
+            return AdminServiceResult<OperationResponse>.Fail("Missing permission for virtual machine power actions.", ResponseCode.Forbidden, StatusCodes.Status403Forbidden);
         }
 
         NodeResource identity = await resources.GetNodeIdentityAsync(node, cancellationToken);
@@ -150,7 +150,7 @@ public sealed class VmOperationsService(ResourceStore resources, IClusterClientF
 
     private static AdminServiceResult<T> Conflict<T>()
     {
-        return AdminServiceResult<T>.Fail("节点或虚拟机身份、策略或 revision 已变化，或当前节点不可执行此操作，请重新加载。", ResponseCode.Conflict, StatusCodes.Status409Conflict);
+        return AdminServiceResult<T>.Fail("Node or VM identity, policy, or revision changed, or the node cannot perform this operation. Reload and try again.", ResponseCode.Conflict, StatusCodes.Status409Conflict);
     }
 
     private static AdminServiceResult<T> RpcError<T>(RpcException exception)
@@ -159,7 +159,7 @@ public sealed class VmOperationsService(ResourceStore resources, IClusterClientF
         {
             RpcStatus.NotFound => AdminServiceResult<T>.NotFound(),
             RpcStatus.FailedPrecondition or RpcStatus.Aborted => Conflict<T>(),
-            RpcStatus.InvalidArgument => AdminServiceResult<T>.ValidationError("policy", "虚拟机运维请求无效。"),
+            RpcStatus.InvalidArgument => AdminServiceResult<T>.ValidationError("policy", "Invalid virtual machine operations request."),
             _ => AdminServiceResult<T>.ClusterError(exception),
         };
     }

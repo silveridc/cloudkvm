@@ -14,7 +14,7 @@ public sealed class NodeConnectionCheck
         DateTimeOffset checkedAt = DateTimeOffset.UtcNow;
         if (string.IsNullOrWhiteSpace(connection.RpcToken))
         {
-            return new(checkedAt, false, "unconfigured", "尚未配置 RPC 令牌。", null, null, null, false);
+            return new(checkedAt, false, "unconfigured", "RPC token is not configured.", null, null, null, false);
         }
 
         Stopwatch elapsed = Stopwatch.StartNew();
@@ -32,8 +32,8 @@ public sealed class NodeConnectionCheck
         bool reachable = inventory is not null || host is not null;
         string status = host is not null ? "ready" : reachable ? "degraded" : "unreachable";
         string message = host is not null
-            ? inventory is null ? "宿主连接正常；节点清单不可用，请检查代理版本。" : "宿主与节点清单连接正常。"
-            : reachable ? "代理可达；libvirt 状态检查未成功。" : ErrorMessage(inventoryError ?? hostError);
+            ? inventory is null ? "Host connection succeeded; node inventory is unavailable. Check the agent version." : "Host and node inventory connections succeeded."
+            : reachable ? "Agent is reachable; libvirt status check failed." : ErrorMessage(inventoryError ?? hostError);
         return new(checkedAt, reachable, status, message, elapsed.ElapsedMilliseconds, inventory?.HostName ?? host?.HostName, inventory?.AgentVersion, inventory is not null);
 
         async Task ReadInventoryAsync()
@@ -65,9 +65,9 @@ public sealed class NodeConnectionCheck
     {
         return code switch
         {
-            StatusCode.Unauthenticated or StatusCode.PermissionDenied => "节点拒绝认证，请检查 RPC 令牌。",
-            StatusCode.DeadlineExceeded => "节点检查超时，请检查地址与网络。",
-            _ => "无法连接节点，请检查代理、HTTPS 证书和网络。",
+            StatusCode.Unauthenticated or StatusCode.PermissionDenied => "Node rejected authentication. Check the RPC token.",
+            StatusCode.DeadlineExceeded => "Node check timed out. Check the address and network.",
+            _ => "Unable to connect to the node. Check the agent, HTTPS certificate, and network.",
         };
     }
 }
