@@ -129,7 +129,7 @@ function OperationHistoryPage({ api, node, filters = {}, onSelect, compact = fal
     const columns: ColumnProps<OperationSummary & { provisioningIntentId?: string | null }>[] = [
         { title: '操作', width: 150, render: (_, item) => item.type === 'vm.power.batch' ? '批量电源操作' : operationLabels[item.type] || item.type },
         { title: '状态', width: 110, render: (_, item) => <OperationBadge status={item.status} /> },
-        { title: '目标', dataIndex: 'target', width: 170 },
+        { title: '目标', dataIndex: 'target' },
         { title: '操作人', width: 140, render: (_, item) => item.actor?.displayName || item.actor?.userName || '未提供' },
         { title: '创建 / 开始处理', width: 210, render: (_, item) => <span>{formatDate(item.createdAt)}<small className="muted"> / {item.startedAt ? formatDate(item.startedAt) : '未提供'}</small></span> },
         { title: '详情', width: compact ? 90 : 160, render: (_, item) => <div className="table-actions">
