@@ -1,28 +1,29 @@
 .console-workspace {
-    --sidebar-width: 212px;
-    --header-height: 54px;
-    --console-nav-bg: #141925;
-    --console-nav-text: #cbd5e1;
-    --console-nav-muted: #8b9bb0;
-    --console-nav-line: rgba(148, 163, 184, 0.14);
-    --console-nav-hover: rgba(148, 163, 184, 0.12);
-    --console-nav-active: #1d63ed;
+    --sidebar-width: 204px;
+    --header-height: 56px;
+    --console-nav-bg: var(--sidebar-bg);
+    --console-nav-text: var(--app-secondary);
+    --console-nav-muted: var(--app-muted);
+    --console-nav-line: var(--app-border-subtle);
+    --console-nav-hover: var(--app-hover);
+    --console-nav-active: var(--app-accent-soft);
     background: var(--app-bg);
 }
 body[theme-mode='dark'] .console-workspace {
-    --console-nav-bg: #090e1a;
-    --console-nav-text: #cbd5e1;
-    --console-nav-muted: #7c8ca3;
-    --console-nav-line: rgba(148, 163, 184, 0.12);
-    --console-nav-hover: rgba(148, 163, 184, 0.10);
-    --console-nav-active: rgba(59, 130, 246, 0.22);
+    --console-nav-bg: var(--sidebar-bg);
+    --console-nav-text: var(--app-secondary);
+    --console-nav-muted: var(--app-muted);
+    --console-nav-line: var(--app-border-subtle);
+    --console-nav-hover: var(--app-hover);
+    --console-nav-active: var(--app-accent-soft);
 }
-.workspace.console-workspace:not(.is-collapsed) { --sidebar-width: 212px; }
+.workspace.console-workspace:not(.is-collapsed) { --sidebar-width: 204px; }
 
 .console-workspace .topbar {
     left: var(--sidebar-width);
-    padding-inline: 28px;
-    gap: 18px;
+    padding-inline: 24px;
+    gap: 16px;
+    backdrop-filter: blur(8px);
 }
 .console-workspace .topbar-mobile-brand { display: none; }
 .console-workspace .breadcrumb { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; }
@@ -47,40 +48,40 @@ body[theme-mode='dark'] .console-workspace {
     border-right: 1px solid var(--console-nav-line);
     z-index: 35;
 }
-.console-workspace .sidebar-brand { flex-shrink: 0; padding: 16px 10px 18px; border-bottom: 1px solid var(--console-nav-line); margin-bottom: 12px; }
-.console-workspace .sidebar-brand .brand { color: #f8fafc; font-size: 16px; gap: 10px; letter-spacing: -.03em; }
-.console-workspace .sidebar-brand .brand-mark { background: linear-gradient(135deg, #3b82f6, #1d4ed8); border-radius: 7px; box-shadow: 0 2px 10px rgba(37, 99, 235, 0.4); width: 28px; height: 28px; }
-.console-workspace .sidebar-edition { display: block; margin: 5px 0 0 38px; color: var(--console-nav-muted); font-size: 10px; white-space: nowrap; }
-.console-workspace .sidebar nav { scrollbar-color: rgba(148, 163, 184, 0.28) transparent; scrollbar-gutter: auto; padding: 0 0 10px; }
+.console-workspace .sidebar-brand { flex-shrink: 0; padding: 14px 10px 16px; margin-bottom: 8px; }
+.console-workspace .sidebar-brand .brand { color: var(--app-text); font-size: 16px; gap: 10px; letter-spacing: -.03em; }
+.console-workspace .sidebar-brand .brand-mark { background: linear-gradient(135deg, #3b82f6, #2563eb); border-radius: 10px; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.24); width: 30px; height: 30px; }
+.console-workspace .sidebar-edition { display: block; margin: 5px 0 0 40px; color: var(--console-nav-muted); font-size: 10px; white-space: nowrap; }
+.console-workspace .sidebar nav { scrollbar-color: transparent transparent; scrollbar-gutter: auto; padding: 0 0 10px; }
 .console-workspace .nav-group + .nav-group { margin-top: 14px; }
-.console-workspace .sidebar-label { color: var(--console-nav-muted); font-size: 10px; padding-inline: 10px; margin-bottom: 4px; font-weight: 500; letter-spacing: .06em; }
-.console-workspace .nav-item { color: var(--console-nav-text); min-height: 36px; padding: 7px 10px; font-size: 13px; border: 0; border-radius: 6px; gap: 10px; margin-bottom: 2px; }
-.console-workspace .nav-item:hover { background: var(--console-nav-hover); color: #f8fafc; }
-.console-workspace .nav-item.active { background: var(--console-nav-active); color: #ffffff; font-weight: 600; box-shadow: 0 1px 6px rgba(29, 99, 237, 0.35); }
+.console-workspace .sidebar-label { color: var(--console-nav-muted); font-size: 11px; padding-inline: 10px; margin-bottom: 4px; font-weight: 500; letter-spacing: .04em; opacity: .8; }
+.console-workspace .nav-item { color: var(--console-nav-text); min-height: 36px; padding: 7px 10px; font-size: 13px; border: 0; border-radius: 8px; gap: 10px; margin-bottom: 3px; }
+.console-workspace .nav-item:hover { background: var(--console-nav-hover); color: var(--app-accent); }
+.console-workspace .nav-item.active { background: var(--console-nav-active); color: var(--app-accent); font-weight: 600; box-shadow: none; }
 .console-workspace .nav-item.active::before { display: none; }
 .console-workspace .nav-item > .semi-icon { font-size: 16px; opacity: .9; }
 .console-workspace .nav-item .nav-item-arrow { margin-left: auto; font-size: 12px; opacity: .75; }
-.console-workspace .nav-item:focus-visible { outline-color: #60a5fa; outline-offset: -2px; }
+.console-workspace .nav-item:focus-visible { outline-color: var(--app-accent); outline-offset: -2px; }
 .console-workspace .sidebar-bottom { border-color: var(--console-nav-line); padding: 10px 0 0; }
-.console-workspace .workspace-identity { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--console-nav-line); padding: 8px 10px; margin-bottom: 6px; border-radius: 6px; }
-.console-workspace .workspace-identity-icon { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border-radius: 6px; width: 26px; height: 26px; }
-.console-workspace .workspace-identity strong { color: #e2e8f0; font-size: 12px; font-weight: 500; }
+.console-workspace .workspace-identity { background: var(--app-surface-subtle); border: 0; padding: 8px 10px; margin-bottom: 6px; border-radius: 10px; }
+.console-workspace .workspace-identity-icon { background: var(--app-accent-soft); color: var(--app-accent); border-radius: 50%; width: 26px; height: 26px; }
+.console-workspace .workspace-identity strong { color: var(--app-text); font-size: 12px; font-weight: 500; }
 .console-workspace .workspace-identity p { color: var(--console-nav-muted); font-size: 11px; }
-.console-workspace .sidebar-collapse.semi-button { color: var(--console-nav-text); height: 32px; border-radius: 6px; }
-.console-workspace .sidebar-collapse.semi-button:hover { background: var(--console-nav-hover); color: #ffffff; }
+.console-workspace .sidebar-collapse.semi-button { color: var(--console-nav-text); height: 32px; border-radius: 9999px; background: var(--app-surface-subtle); }
+.console-workspace .sidebar-collapse.semi-button:hover { background: var(--console-nav-hover); color: var(--app-text); }
 
 .console-workspace .main-content { padding: 20px 24px; max-width: 1760px; }
 .console-workspace .section-heading { align-items: center; gap: 14px; }
-.console-workspace .section-heading h1 { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.console-workspace .section-heading h1 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
 .console-workspace .section-heading p { max-width: 78ch; margin-top: 3px; font-size: 12px; }
-.console-workspace .panel { border-radius: 8px; box-shadow: var(--app-shadow); }
-.console-workspace .panel-heading { min-height: 48px; padding: 11px 18px; }
+.console-workspace .panel { border-radius: 16px; border-color: var(--app-border-subtle); box-shadow: var(--app-shadow); }
+.console-workspace .panel-heading { min-height: 50px; padding: 12px 20px; }
 .console-workspace .panel-heading h2 { font-size: 14px; }
-.console-workspace .toolbar { padding: 11px 18px; gap: 10px; }
+.console-workspace .toolbar { padding: 12px 20px; gap: 10px; }
 .console-workspace .semi-table-thead > .semi-table-row > .semi-table-row-head { font-weight: 600; font-size: 12px; padding-block: 10px; background: var(--app-surface-subtle); }
-.console-workspace .semi-table-row-cell { padding-block: 10px; font-size: 13px; }
+.console-workspace .semi-table-row-cell { padding-block: 11px; font-size: 13px; }
 .console-workspace .resource-link { font-weight: 500; }
-.console-workspace .node-icon { border-radius: 6px; }
+.console-workspace .node-icon { border-radius: 50%; }
 .console-workspace .workspace-footer { max-width: 1760px; width: 100%; margin: 0 auto; padding: 0 24px 16px; font-size: 11px; }
 .console-workspace .footer-divider { display: inline-block; margin-inline: 8px; opacity: .6; }
 

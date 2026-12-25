@@ -1,9 +1,9 @@
 /* Resource summary, navigation and work cards stay separate within the console shell. */
 .console-workspace .vm-details { min-width: 0; gap: 14px; }
-.console-workspace .vm-summary { border-radius: 8px; background: var(--panel-bg); }
+.console-workspace .vm-summary { border-radius: 16px; border-color: var(--app-border-subtle); background: var(--panel-bg); }
 .console-workspace .vm-summary .vm-resource-heading { padding: 16px 20px 10px; gap: 12px 20px; }
 .console-workspace .vm-resource-name { display: flex; align-items: center; gap: 12px; }
-.console-workspace .vm-resource-icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border: 0; border-radius: 8px; background: var(--app-accent-soft); color: var(--app-accent); font-size: 20px; }
+.console-workspace .vm-resource-icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--app-accent-soft); color: var(--app-accent); font-size: 20px; }
 .console-workspace .vm-summary .vm-title { min-width: 0; gap: 6px 10px; }
 .console-workspace .vm-summary .vm-title h1 { font-size: 19px; line-height: 1.4; letter-spacing: -.015em; }
 .console-workspace .vm-summary .vm-title h1 span { font-size: 12px; letter-spacing: 0; }
@@ -19,7 +19,7 @@
 .console-workspace .vm-summary-metrics dd.mono { font-size: 13px; }
 
 /* Preserve Semi's single scrolling tablist and its native keyboard/focus behavior. */
-.console-workspace .vm-detail-tabs > .semi-tabs-bar { margin-bottom: 14px; padding-inline: 18px; border: 1px solid var(--app-border); border-radius: 8px; background: var(--panel-bg); box-shadow: var(--app-shadow); }
+.console-workspace .vm-detail-tabs > .semi-tabs-bar { margin-bottom: 14px; padding-inline: 18px; border: 1px solid var(--app-border-subtle); border-radius: 14px; background: var(--panel-bg); box-shadow: var(--app-shadow); }
 .console-workspace .vm-detail-tabs > .semi-tabs-bar .semi-tabs-tab { min-height: 42px; margin-inline: 0 24px; padding-block: 10px; font-size: 13px; line-height: 20px; font-weight: 500; }
 .console-workspace .vm-detail-tabs > .semi-tabs-bar .semi-tabs-tab:last-child { margin-inline-end: 0; }
 .console-workspace .vm-detail-tabs > .semi-tabs-bar .semi-tabs-tab-active { font-weight: 600; }
