@@ -39,7 +39,7 @@ public static class NodeIdentityMetadataRegressionTests
     private static async Task VerifyValidationAndPolicyAsync()
     {
         MethodInfo action = typeof(VirtualMachineMetadataController).GetMethod(nameof(VirtualMachineMetadataController.Save))!;
-        Assert(action.GetCustomAttributes<AdminPermissionAttribute>().Single().Permission == "vm.metadata.write" && action.GetCustomAttribute<ManagementMetadataOnlyAttribute>() is not null, "Metadata must have its dedicated permission and explicit maintenance exemption.");
+        Assert(await AdminEndpointPermissionsRegressionTests.GetPermissionAsync<VirtualMachineMetadataController>(nameof(VirtualMachineMetadataController.Save)) == "vm.metadata.write" && action.GetCustomAttribute<ManagementMetadataOnlyAttribute>() is not null, "Metadata must have its dedicated permission and explicit maintenance exemption.");
         NodeConnection oldConstructor = new("node-a", "https://127.0.0.1:1", false, "fixture");
         Assert(oldConstructor.Id is null && oldConstructor.AgentId is null, "Legacy node connection constructors must remain valid without inventing immutable identities.");
         ControlDatabase unavailable = new("Server=127.0.0.1;Port=1;User ID=unused;Database=unused;Connection Timeout=1;SslMode=None");

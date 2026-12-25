@@ -31,7 +31,7 @@ public static class VmNetworkRegressionTests
     public static async Task RunVmNetworkRegressionTestsAsync()
     {
         MethodInfo get = typeof(VmNetworkController).GetMethod(nameof(VmNetworkController.Get))!;
-        Assert(get.GetCustomAttribute<AdminPermissionAttribute>()?.Permission == "vm.read" && get.GetCustomAttribute<HttpGetAttribute>()?.Template == "{node}/vms/{name}/network", "The network route must require VM read within node scope.");
+        Assert(await AdminEndpointPermissionsRegressionTests.GetPermissionAsync<VmNetworkController>(nameof(VmNetworkController.Get)) == "vm.read" && get.GetCustomAttribute<HttpGetAttribute>()?.Template == "{node}/vms/{name}/network", "The network route must require VM read within node scope.");
         VmNetworkController controller = new(new VmNetworkService(null!, null!, null!));
         Assert(
             await controller.Get("node", "vm", null, default) is JsonResult { StatusCode: 400 }

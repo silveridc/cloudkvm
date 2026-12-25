@@ -36,6 +36,17 @@ public static class Response
         await context.Response.WriteAsJsonAsync(new Response<object?>((int)status, message), _jsonOptions);
     }
 
+    // Specify T for string or integer payloads to distinguish the message and status overloads.
+    public static JsonResult Success<T>(T data, int httpStatusCode = StatusCodes.Status200OK)
+    {
+        return Success(Resources.Localization.API.success_message, data, httpStatusCode);
+    }
+
+    public static JsonResult Success(int httpStatusCode = StatusCodes.Status200OK)
+    {
+        return Success(Resources.Localization.API.success_message, httpStatusCode);
+    }
+
     public static JsonResult Success<T>(string message, T data, int httpStatusCode = StatusCodes.Status200OK)
     {
         return new JsonResult(new Response<T>((int)ResponseCode.Success, message, data)) { StatusCode = httpStatusCode };

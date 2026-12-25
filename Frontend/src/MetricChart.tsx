@@ -23,15 +23,23 @@ export function MetricChart({ option, label }: { option: EChartsCoreOption; labe
             const border = colors.getPropertyValue('--app-border').trim();
             const panelBg = colors.getPropertyValue('--panel-bg').trim();
             const text = colors.getPropertyValue('--app-text').trim();
+            const dark = document.body.getAttribute('theme-mode') === 'dark';
             chart.setOption({
                 animation: false,
-                color: ['#3987e5', '#28a08a', '#dd9750'],
+                color: dark ? ['#60a5fa', '#2dd4bf', '#a78bfa'] : ['#1d63ed', '#0d9488', '#6366f1'],
                 textStyle: { color: secondary, fontFamily: 'inherit' },
                 backgroundColor: 'transparent',
-                tooltip: { backgroundColor: panelBg, borderColor: border, textStyle: { color: text } },
-                legend: { textStyle: { color: secondary } },
+                tooltip: {
+                    backgroundColor: panelBg,
+                    borderColor: border,
+                    borderRadius: 8,
+                    padding: [8, 12],
+                    textStyle: { color: text, fontSize: 12 },
+                    extraCssText: dark ? 'box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);' : 'box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);',
+                },
+                legend: { textStyle: { color: secondary, fontSize: 12 } },
                 xAxis: { axisLabel: { color: secondary }, axisLine: { lineStyle: { color: border } } },
-                yAxis: { axisLabel: { color: secondary }, splitLine: { lineStyle: { color: border } } },
+                yAxis: { axisLabel: { color: secondary }, splitLine: { lineStyle: { color: border, type: 'dashed' } } },
             });
         };
         render();

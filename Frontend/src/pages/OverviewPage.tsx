@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Button, Tag, Table } from '../semi';
 import { IconActivity, IconArrowRight, IconClock, IconDesktop, IconLayers, IconServerStroked, IconTickCircle } from '@douyinfe/semi-icons';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table/interface';
@@ -8,11 +8,14 @@ import { EmptyPanel, ErrorNotice, LoadingPanel, RefreshButton, ResourceMeter } f
 import { finite, formatBytes, formatDate, formatNumber, formatUptime, usedRatio } from '../format';
 import { useResource } from '../hooks';
 import ResourceCharts from './ResourceCharts';
+import './overview-layout.css';
 
 export default function OverviewPage({ nodes, loading, error, updatedAt, refresh, onOpenNode, api, node }: {
     nodes?: ClusterNode[]; loading: boolean; error: string; updatedAt?: Date; refresh: () => void;
     onOpenNode: (node: string) => void; api: ApiClient; node: string;
 }) {
+    const [hostRevision, setHostRevision] = useState(0);
+    const refreshOverview = () => { refresh(); setHostRevision(value => value + 1); };
     const sampled = nodes?.filter(item => item.lastSeen) || [];
     const online = nodes?.filter(item => item.online).length || 0;
     const counted = sampled.filter(item => finite(item.virtualMachines.managedCount));
@@ -30,17 +33,16 @@ export default function OverviewPage({ nodes, loading, error, updatedAt, refresh
         { title: '最后成功采样', dataIndex: 'lastSeen', width: 190, render: (_, item) => <span className="muted tabular">{formatDate(item.lastSeen)}</span> },
         { title: '', dataIndex: 'open', width: 110, render: (_, item) => <Button size="small" theme="borderless" icon={<IconArrowRight aria-hidden="true" />} iconPosition="right" onClick={() => onOpenNode(item.node)}>管理</Button> },
     ];
-    return <div className="page-stack">
-        <div className="section-heading overview-hero">
+    return <div className="page-stack overview-page">
+        <header className="section-heading overview-hero">
             <div className="overview-heading">
-                <p className="overview-eyebrow">欢迎回来 · 工作空间</p>
                 <h1>基础设施概览</h1>
-                <p className="overview-summary">从节点状态到资源分配，让每一次巡检一目了然。</p>
+                <p className="overview-summary">监控节点在线状态、宿主机资源利用率与受管虚拟机分布。</p>
             </div>
-            <div className="heading-actions"><RefreshButton loading={loading} onClick={refresh} /></div>
-        </div>
+            <div className="heading-actions"><span className="overview-refresh-note">每 15 秒自动更新指标</span><RefreshButton loading={loading} onClick={refreshOverview} /></div>
+        </header>
         <ErrorNotice message={error} />
-        <div className="stats-grid">
+        <section className="stats-grid overview-metrics" aria-label="集群关键指标">
             <div className="stat-tile">
                 <div className="stat-header"><span className="stat-label">在线节点</span><span className="stat-icon tone-blue" aria-hidden="true"><IconServerStroked size="large" /></span></div>
                 <div className="stat-value tabular">{formatNumber(nodes ? online : undefined)}<small>/ {formatNumber(nodes?.length)}</small></div>
@@ -61,27 +63,31 @@ export default function OverviewPage({ nodes, loading, error, updatedAt, refresh
                 <div className="stat-value tabular">{formatNumber(nodes ? sampled.length : undefined)}<small>/ {formatNumber(nodes?.length)}</small></div>
                 <p className="stat-footnote">未采样或缺失指标显示为 —</p>
             </div>
-        </div>
-        <ResourceCharts nodes={nodes || []} />
-        <section className="panel">
-            <div className="panel-heading">
-                <div><h2><span className="panel-title-icon" aria-hidden="true"><IconServerStroked /></span>集群节点</h2><p>离线节点保留最后成功快照；刷新不会触发即时采集。</p></div>
-                <div className="overview-status"><Tag shape="circle" color="grey">{nodes ? `${formatNumber(nodes.length)} 个节点` : '等待数据'}</Tag><span className="meta-time">页面更新 {updatedAt?.toLocaleTimeString('zh-CN', { hour12: false }) || '—'}</span></div>
-            </div>
-            {loading && !nodes ? <LoadingPanel /> : <Table<ClusterNode> rowKey="node" columns={columns} dataSource={nodes || []} pagination={false} scroll={{ x: 1030 }} empty={<EmptyPanel title="尚未配置节点" description="请先在“资源目录 -> 节点”中纳管节点，保存并启用后此处将显示节点状态。" />} />}
         </section>
-        {node && <HostDetails key={node} api={api} node={node} />}
+        <section className="panel overview-nodes" aria-labelledby="overview-nodes-title">
+            <div className="panel-heading">
+                <div><h2 id="overview-nodes-title"><span className="panel-title-icon" aria-hidden="true"><IconServerStroked /></span>集群节点</h2><p>离线节点保留最后成功快照，缺失指标显示为不可用。</p></div>
+                <div className="overview-status"><Tag shape="circle" color={nodes && online === nodes.length && nodes.length ? 'green' : 'grey'}>{nodes ? `${formatNumber(online)} / ${formatNumber(nodes.length)} 在线` : '等待数据'}</Tag><span className="meta-time">页面更新 {updatedAt?.toLocaleTimeString('zh-CN', { hour12: false }) || '—'}</span></div>
+            </div>
+            {loading && !nodes ? <LoadingPanel /> : <Table<ClusterNode> rowKey="node" columns={columns} dataSource={nodes || []} pagination={false} scroll={{ x: 1030 }} empty={<EmptyPanel title={error ? '节点数据暂不可用' : '尚未配置节点'} description={error ? '未能读取节点列表，请稍后刷新重试。读取失败不代表节点已被删除。' : '请先在“节点”页面纳管节点，保存并启用后此处将显示节点状态。'} />} />}
+        </section>
+        <div className="overview-analytics">
+            <ResourceCharts nodes={nodes || []} />
+            {node && <HostDetails key={node} api={api} node={node} revision={hostRevision} />}
+        </div>
     </div>;
 }
 
-function HostDetails({ api, node }: { api: ApiClient; node: string }) {
-    const load = useCallback((signal: AbortSignal) => api.host(node, signal), [api, node]);
+function HostDetails({ api, node, revision }: { api: ApiClient; node: string; revision: number }) {
+    const load = useCallback((signal: AbortSignal) => { void revision; return api.host(node, signal); }, [api, node, revision]);
     const host = useResource(load);
-    return <section className="panel">
-        <div className="panel-heading"><div><h2><span className="panel-title-icon" aria-hidden="true"><IconServerStroked /></span>{node} <span className="muted">/ 宿主信息</span></h2><p>节点身份按需获取，资源用量来自后台快照。</p></div><RefreshButton loading={host.loading} onClick={host.refresh} /></div>
+    return <section className="panel host-details">
+        <div className="panel-heading"><div><h2><span className="panel-title-icon" aria-hidden="true"><IconServerStroked /></span><span className="overview-host-name">{node}</span><span className="muted">/ 宿主信息</span></h2><p>节点身份按需获取，资源用量来自后台快照。</p></div><RefreshButton loading={host.loading} onClick={host.refresh} /></div>
         <div className="panel-body"><ErrorNotice message={host.error} />{host.data ? <>
-            <dl className="detail-grid">
-                <div><dt>主机名称</dt><dd>{host.data.hostName}</dd></div><div><dt>虚拟化平台</dt><dd>{host.data.hypervisorType} · {host.data.hypervisorVersion}</dd></div>
+            <dl className="detail-grid host-detail-grid">
+                <div><dt>主机名称</dt><dd>{host.data.hostName}</dd></div><div><dt>虚拟化平台</dt><dd>{host.data.hypervisorVersion.length > 64
+                    ? <details className="host-version"><summary>{host.data.hypervisorType} · 查看版本</summary><p className="mono">{host.data.hypervisorVersion}</p></details>
+                    : <>{host.data.hypervisorType} · {host.data.hypervisorVersion}</>}</dd></div>
                 <div><dt>libvirt URI</dt><dd className="mono">{host.data.libvirtUri}</dd></div><div><dt>运行时间</dt><dd>{formatUptime(host.data.metrics?.uptimeSeconds)}</dd></div>
                 <div><dt>逻辑 CPU</dt><dd>{formatNumber(host.data.metrics?.logicalCpuCount)} 核</dd></div><div><dt>VM 存储目录</dt><dd className="mono">{host.data.metrics?.virtualMachineDirectory || '—'}</dd></div>
             </dl>

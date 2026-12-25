@@ -6,6 +6,78 @@ namespace Control.Services;
 
 public sealed class OperationQueryService(OperationQueue operationQueue, ControlDatabase? database = null)
 {
+    public async Task<AdminServiceResult<OperationResponse>> CancelAsync(string node, string id, AdminActor? actor, CancellationToken cancellationToken)
+    {
+        if (actor?.Can("operation.read", node) != true)
+        {
+            return AdminServiceResult<OperationResponse>.Fail("Permission denied.", ResponseCode.Forbidden, StatusCodes.Status403Forbidden);
+        }
+
+        ControlOperation? operation = await operationQueue.GetCancellationCandidateAsync(node, id, cancellationToken);
+        if (operation is null)
+        {
+            return AdminServiceResult<OperationResponse>.NotFound();
+        }
+
+        string? permission = OperationAuditMetadata.Permission(operation.Type);
+        if (permission is null || !actor.Can(permission, operation.Node)
+            || (actor.Id != operation.Actor?.Id && !actor.IsSuperAdministrator))
+        {
+            return AdminServiceResult<OperationResponse>.Fail("Permission denied.", ResponseCode.Forbidden, StatusCodes.Status403Forbidden);
+        }
+
+        OperationEvidence evidence = new(database, actor, node);
+        await evidence.AuthorizeAsync([operation], cancellationToken);
+        if ((operation.Type != "images.upload" && !evidence.Visible(operation))
+            || (operation.Type == "images.upload" && !actor.AllImageVersions))
+        {
+            return AdminServiceResult<OperationResponse>.NotFound();
+        }
+
+        // These workflows own durable intent, address or quota reservations. Their business APIs must reconcile them.
+        if (operation.Type is "vm.provision" or "images.upload")
+        {
+            return CancelConflict("persistentIntent");
+        }
+
+        if (!OperationAuditMetadata.SupportsCancellation(operation.Type))
+        {
+            return CancelConflict("unsupportedType");
+        }
+
+        await operationQueue.NormalizeCancellationAsync(operation);
+        if (operation.Status == OperationStatus.Cancelled)
+        {
+            return AdminServiceResult<OperationResponse>.Ok(ToResponse(operation, evidence));
+        }
+
+        if (operation.Status != OperationStatus.Queued)
+        {
+            return CancelConflict("notQueued");
+        }
+
+        OperationStateChange change = await operationQueue.CancelAsync(operation, actor, cancellationToken);
+        if (change.Operation is null)
+        {
+            return AdminServiceResult<OperationResponse>.NotFound();
+        }
+
+        // Do not return a replacement execution if the deterministic ID was reused after expiry.
+        if (change.Operation.OwnerId != operation.OwnerId || change.Operation.CreatedAt != operation.CreatedAt)
+        {
+            return CancelConflict("executionChanged");
+        }
+
+        return change.Operation.Status == OperationStatus.Cancelled
+            ? AdminServiceResult<OperationResponse>.Ok(ToResponse(change.Operation, evidence))
+            : CancelConflict("notQueued");
+    }
+
+    private static AdminServiceResult<OperationResponse> CancelConflict(string reason)
+    {
+        return AdminServiceResult<OperationResponse>.Fail("This operation cannot be cancelled.", new OperationCancelConflictResponse(reason), ResponseCode.Conflict, StatusCodes.Status409Conflict);
+    }
+
     public async Task<AdminServiceResult<IReadOnlyList<OperationSummaryResponse>>> ListAsync(
         string node,
         int limit,

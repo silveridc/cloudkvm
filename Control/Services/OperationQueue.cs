@@ -2,12 +2,13 @@ using Control.Model;
 using Control.Resources;
 using Control.Security;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
 namespace Control.Services;
 
 // Capacity includes running work: slots are held until operations reach a terminal state.
-public sealed class OperationQueue
+public sealed partial class OperationQueue
 {
     private readonly OperationCache _operationCache;
     private readonly AuditWriter? _auditWriter;
@@ -16,7 +17,11 @@ public sealed class OperationQueue
     private readonly ILogger<OperationQueue>? _logger;
     private readonly ConcurrentDictionary<string, ControlOperation> _localOperations = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _queueSlots;
-    private readonly Channel<OperationWorkItem> _queue;
+    private readonly Channel<bool> _queueReady;
+    private readonly object _queueLock = new();
+    private readonly LinkedList<OperationWorkItem> _pending = new();
+    private readonly Dictionary<ControlOperation, LinkedListNode<OperationWorkItem>> _pendingNodes = [];
+    private readonly ConcurrentDictionary<ControlOperation, byte> _slotOwners = new();
 
     public OperationQueue(
         OperationCache operationCache,
@@ -33,7 +38,7 @@ public sealed class OperationQueue
         _logger = logger;
         int capacity = Math.Clamp(options.Value.QueueCapacity, 1, 4096);
         _queueSlots = new SemaphoreSlim(capacity, capacity);
-        _queue = Channel.CreateBounded<OperationWorkItem>(new BoundedChannelOptions(capacity)
+        _queueReady = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
         {
             FullMode = BoundedChannelFullMode.Wait,
             SingleReader = false,
@@ -109,26 +114,15 @@ public sealed class OperationQueue
             throw;
         }
 
-        _localOperations[operation.Id] = operation;
-        if (_queue.Writer.TryWrite(new OperationWorkItem(operation, work)))
+        lock (_queueLock)
         {
-            return reservation;
+            _localOperations[operation.Id] = operation;
+            _slotOwners.TryAdd(operation, 0);
+            _pendingNodes.Add(operation, _pending.AddLast(new OperationWorkItem(operation, work)));
+            _queueReady.Writer.TryWrite(true);
         }
 
-        _localOperations.TryRemove(operation.Id, out _);
-        operation.Status = OperationStatus.Aborted;
-        operation.CompletedAt = DateTimeOffset.UtcNow;
-        await AuditTerminalSafelyAsync(operation);
-        try
-        {
-            await _operationCache.ReleaseAsync(operation, CancellationToken.None);
-        }
-        finally
-        {
-            _queueSlots.Release();
-        }
-
-        return new OperationReservation(OperationEnqueueResult.QueueFull, null);
+        return reservation;
     }
 
     public async Task<ControlOperation?> GetAsync(string id, CancellationToken cancellationToken, string? expectedNode = null)
@@ -138,9 +132,8 @@ public sealed class OperationQueue
 
     internal async Task<ControlOperation?> GetAsync(string id, CancellationToken cancellationToken, string? expectedNode, OperationEvidence? evidence)
     {
-        ControlOperation? operation = _localOperations.TryGetValue(id, out ControlOperation? local)
-            ? local
-            : await _operationCache.GetAsync(id, cancellationToken);
+        // Redis is authoritative even on the owner: another Control may have cancelled its local delegate.
+        ControlOperation? operation = await _operationCache.GetAsync(id, cancellationToken);
         if (operation is not null && expectedNode is not null && !string.Equals(operation.Node, expectedNode, StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -201,34 +194,74 @@ public sealed class OperationQueue
 
     private async Task NormalizeForReadAsync(ControlOperation operation)
     {
-        if (operation.Status is OperationStatus.Queued or OperationStatus.Running && !await _operationCache.IsOwnerAliveAsync(operation.OwnerId))
+        if (operation.Status is OperationStatus.Queued or OperationStatus.Running && !await _operationCache.HasOwnerLeaseAsync(operation.OwnerId))
         {
-            if (operation.Status == OperationStatus.Queued)
+            OperationStatus previous = operation.Status;
+            ControlOperation aborted = (OperationCacheEntry.From(operation) with
             {
-                operation.Stages = [new(OperationStage.Queue, operation.CreatedAt)];
+                Status = OperationStatus.Aborted,
+                GrpcStatusCode = Grpc.Core.StatusCode.Aborted.ToString(),
+                Error = Resources.Localization.API.operation_owner_lost,
+                CompletedAt = DateTimeOffset.UtcNow,
+                Stages = previous == OperationStatus.Queued ? [new(OperationStage.Queue, operation.CreatedAt)] : operation.Stages,
+            }).ToOperation();
+            OperationStateChange change = await _operationCache.TransitionAsync(aborted, previous, -1);
+            if (change.Operation is { } current && SameExecution(current, operation))
+            {
+                CopyState(current, operation);
             }
-
-            operation.Status = OperationStatus.Aborted;
-            operation.GrpcStatusCode = Grpc.Core.StatusCode.Aborted.ToString();
-            operation.Error = Resources.Localization.API.operation_owner_lost;
-            operation.CompletedAt = DateTimeOffset.UtcNow;
-            await SaveAsync(operation, CancellationToken.None);
         }
-        else if (operation.CompletedAt is not null)
+
+        ObserveTerminal(operation);
+        if (operation.CompletedAt is not null)
         {
             await AuditTerminalSafelyAsync(operation);
         }
     }
 
-    public IAsyncEnumerable<OperationWorkItem> ReadAllAsync(CancellationToken cancellationToken)
+    public async IAsyncEnumerable<OperationWorkItem> ReadAllAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        return _queue.Reader.ReadAllAsync(cancellationToken);
+        await foreach (bool ready in _queueReady.Reader.ReadAllAsync(cancellationToken))
+        {
+            OperationWorkItem? item = null;
+            lock (_queueLock)
+            {
+                if (_pending.First is { } first)
+                {
+                    item = first.Value;
+                    _pending.RemoveFirst();
+                    _pendingNodes.Remove(item.Operation);
+                    if (_pending.Count > 0)
+                    {
+                        _queueReady.Writer.TryWrite(true);
+                    }
+                }
+            }
+
+            if (item is not null)
+            {
+                yield return item;
+            }
+        }
     }
 
     // Called by a worker only after the operation reaches a terminal state.
-    public void ReleaseQueueSlot()
+    public void ReleaseQueueSlot(ControlOperation? operation = null)
     {
-        _queueSlots.Release();
+        // The optional argument preserves manual consumers; workers always name their own slot.
+        lock (_queueLock)
+        {
+            operation ??= _slotOwners.Keys.FirstOrDefault(item => !_pendingNodes.ContainsKey(item));
+            if (operation is not null && _slotOwners.TryRemove(operation, out _))
+            {
+                if (_pendingNodes.Remove(operation, out LinkedListNode<OperationWorkItem>? pending))
+                {
+                    _pending.Remove(pending);
+                }
+
+                _queueSlots.Release();
+            }
+        }
     }
 
     public async Task<bool> IsOwnerAliveAsync(string ownerId)
@@ -242,9 +275,15 @@ public sealed class OperationQueue
         try
         {
             await _operationCache.SetAsync(operation, cancellationToken);
+            ControlOperation? stored = await _operationCache.GetAsync(operation.Id, cancellationToken);
+            if (stored is not null && SameExecution(stored, operation))
+            {
+                CopyState(stored, operation);
+            }
+
             if (operation.CompletedAt is not null)
             {
-                _localOperations.TryRemove(operation.Id, out _);
+                _localOperations.TryRemove(new KeyValuePair<string, ControlOperation>(operation.Id, operation));
             }
         }
         finally
@@ -295,6 +334,7 @@ public sealed class OperationQueue
             OperationStatus.Succeeded => "succeeded",
             OperationStatus.Failed => "failed",
             OperationStatus.Aborted => "aborted",
+            OperationStatus.Cancelled => "cancelled",
             _ => null,
         };
         if (outcome is null)

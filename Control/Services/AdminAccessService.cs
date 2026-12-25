@@ -17,7 +17,7 @@ public sealed class AdminAccessService(AccessStore accessStore, AuditWriter audi
         if (result is null)
         {
             return AdminServiceResult<LoginResponse>.Fail(
-                Resources.Localization.API.admin_authentication_failed,
+                Resources.Localization.API.invalid_login_credentials,
                 ResponseCode.Unauthorized,
                 StatusCodes.Status401Unauthorized);
         }

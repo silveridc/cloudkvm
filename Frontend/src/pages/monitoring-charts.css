@@ -1,0 +1,54 @@
+.vm-history { container: vm-history / inline-size; }
+.resource-charts { container: resource-charts / inline-size; }
+
+.vm-history > .panel-heading,
+.resource-charts > .panel-heading { padding: 14px 16px; gap: 10px 16px; flex-wrap: wrap; }
+.vm-history > .panel-heading > div,
+.resource-charts > .panel-heading > div { min-width: 0; }
+.vm-history .vm-period { margin-left: auto; }
+
+/* Scope overrides so the layout is independent of the VM workflow stylesheet's load order. */
+.vm-history .vm-plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--panel-bg); }
+.vm-history .vm-plot { display: flex; flex-direction: column; padding: 14px 16px; box-shadow: 0 0 0 1px var(--app-border-subtle); }
+.vm-history .vm-plot:last-child { grid-column: auto; }
+.vm-history .vm-plot > .detail-heading { display: grid; gap: 3px; margin-bottom: 8px; }
+.vm-history .vm-plot h3 { font-size: 13px; }
+.vm-history .vm-plot .muted { font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.vm-history .vm-plot .metric-chart { height: 220px; }
+.vm-history .vm-plot > p { display: grid; place-items: center; flex: 1; min-height: 220px; padding: 16px 0; }
+
+.vm-history .vm-plot .chart-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding-bottom: 6px;
+    margin-bottom: 4px;
+}
+.vm-history .vm-plot .chart-toolbar > span:first-child { grid-column: 1 / -1; line-height: 1.5; }
+.vm-history .vm-plot .chart-range { order: 0; width: auto; margin: 0; }
+
+.resource-charts > .panel-body { padding: 14px 16px; }
+.resource-charts .metric-chart { height: 240px; }
+.resource-charts .chart-toolbar { gap: 4px 10px; padding-bottom: 6px; margin-bottom: 6px; }
+.resource-charts .chart-range { order: 0; width: auto; }
+.resource-charts .chart-values { max-width: 100%; overflow-x: auto; margin-top: 8px; padding-top: 10px; }
+.resource-charts .chart-values th, .resource-charts .chart-values td { padding: 6px 8px; }
+.resource-charts .chart-values th[scope='row'] { overflow-wrap: anywhere; }
+
+@container vm-history (max-width: 720px) {
+    .vm-history .vm-plots { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container vm-history (max-width: 480px) {
+    .vm-history > .panel-heading, .vm-history .vm-plot { padding: 12px; }
+}
+
+@container resource-charts (max-width: 600px) {
+    .resource-charts .chart-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+    .resource-charts .chart-toolbar > span:first-child { grid-column: 1 / -1; line-height: 1.5; }
+    .resource-charts .chart-range { margin: 0; }
+}
+
+@container resource-charts (max-width: 480px) {
+    .resource-charts > .panel-heading, .resource-charts > .panel-body { padding: 12px; }
+}

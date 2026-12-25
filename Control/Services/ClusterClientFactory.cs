@@ -122,7 +122,7 @@ public sealed class ClusterClientFactory(INodeRegistry registry) : IClusterClien
 
     private static bool IsReadOnly(string method)
     {
-        return method is "GetHostStatus" or "ListVirtualMachines" or "GetVirtualMachine" or "GetVirtualMachineNetwork" or "GetVirtualMachineConfig" or "ListNetworks" or "ListNatRules" or "GetNodeMetrics" or "GetNodeInventory" or "ListAdoptionCandidates" or "GetVirtualMachineAdoptionPreview" or "GetAgentCapabilities" or "GetProvisioningReceipt" or "GetProvisioningEvidence" or "GetImageTransferReceipt" or "InspectImagePath" or "VerifyImageReplica";
+        return method is "GetHostStatus" or "ListVirtualMachines" or "GetVirtualMachine" or "GetVirtualMachineNetwork" or "GetVirtualMachineConfig" or "ListNetworks" or "ListNatRules" or "GetNodeMetrics" or "GetNodeInventory" or "ListAdoptionCandidates" or "GetVirtualMachineAdoptionPreview" or "GetAgentCapabilities" or "GetProvisioningReceipt" or "GetProvisioningEvidence" or "GetImageTransferReceipt" or "InspectImagePath" or "VerifyImageReplica" or "GetVmPolicy" or "GetVirtualMachineResourceLimits" or "GetHostDiagnostics";
     }
 
     public void Dispose()

@@ -91,6 +91,8 @@ public sealed record UpdateAdminUserInput(
     bool? AllNodes,
     IReadOnlyList<string>? Nodes)
 {
+    public string? UserName { get; init; }
+
     public bool? AllIpPools { get; init; }
 
     public IReadOnlyList<string>? IpPoolIds { get; init; }
@@ -296,7 +298,7 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
         ArgumentNullException.ThrowIfNull(input);
         string userName = NormalizeUserName(input.UserName);
         string displayName = ValidateDisplayName(input.DisplayName);
-        string password = ValidatePassword(input.Password);
+        string password = ValidatePassword(input.Password, options.Value.MinimumPasswordLength);
         string role = ValidateRole(input.Role);
         bool enabled = input.Enabled ?? throw Validation("enabled is required.");
         bool allNodes = (input.AllNodes ?? throw Validation("allNodes is required.")) || role == "administrator";
@@ -353,10 +355,10 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
         IReadOnlyList<string> nodes = NormalizeNodes(input.Nodes, role, allNodes);
         if (input.Password is { Length: > 128 })
         {
-            throw Validation("Password must contain 12 to 128 non-control characters.");
+            throw Validation($"Password must contain {options.Value.MinimumPasswordLength} to 128 non-control characters.");
         }
 
-        string? password = string.IsNullOrWhiteSpace(input.Password) ? null : ValidatePassword(input.Password);
+        string? password = string.IsNullOrWhiteSpace(input.Password) ? null : ValidatePassword(input.Password, options.Value.MinimumPasswordLength);
         try
         {
             return await InTransactionAsync(
@@ -374,6 +376,7 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
                     throw Conflict("The account changed; reload it and try again.");
                 }
 
+                string userName = input.UserName is null ? current.UserName : NormalizeUserName(input.UserName);
                 EnsureSelfChangeAllowed(current, actor, enabled, role);
                 ResourceScopes scopes = NormalizeResourceScopes(role, input.AllIpPools, input.IpPoolIds, input.AllImageVersions, input.ImageVersionIds, current.ToActor());
                 IReadOnlyList<string> permissions = await ResolveRolePermissionsAsync(context, role, cancellationToken);
@@ -388,6 +391,7 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
                 int updated = await context.AdminUsers.Where(row => row.Id == key && row.Revision == revision)
                     .ExecuteUpdateAsync(
                         setters => setters
+                            .SetProperty(row => row.UserName, userName)
                             .SetProperty(row => row.DisplayName, displayName)
                             .SetProperty(row => row.Role, role.StartsWith("custom:", StringComparison.Ordinal) ? "reader" : role)
                             .SetProperty(row => row.Enabled, enabled)
@@ -410,7 +414,7 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
                     context.Entry(tracked).State = EntityState.Detached;
                 }
 
-                if (password is not null || !enabled)
+                if (password is not null || !enabled || userName != current.UserName)
                 {
                     context.AdminSessions.RemoveRange(await context.AdminSessions
                         .Where(row => row.UserId == key).ToListAsync(cancellationToken));
@@ -603,6 +607,8 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
 
     private static BootstrapSettings ValidateBootstrap(AccessOptions value)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value.MinimumPasswordLength, 8, nameof(value.MinimumPasswordLength));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value.MinimumPasswordLength, 128, nameof(value.MinimumPasswordLength));
         string userName = value.BootstrapUserName?.Trim() ?? string.Empty;
         if (userName.Length == 0)
         {
@@ -610,7 +616,7 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
         }
 
         string normalized = NormalizeUserName(userName);
-        string password = ValidatePassword(value.BootstrapPassword);
+        string password = ValidatePassword(value.BootstrapPassword, value.MinimumPasswordLength);
         string displayName = string.IsNullOrWhiteSpace(value.BootstrapDisplayName) ? normalized : ValidateDisplayName(value.BootstrapDisplayName);
         return new BootstrapSettings(normalized, password, displayName);
     }
@@ -643,12 +649,12 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
         return result;
     }
 
-    private static string ValidatePassword(string? value)
+    private static string ValidatePassword(string? value, int minimumLength)
     {
         string result = value ?? string.Empty;
-        if (result.Length is < 12 or > 128 || result.Any(char.IsControl))
+        if (result.Length < minimumLength || result.Length > 128 || result.Any(char.IsControl))
         {
-            throw Validation("Password must contain 12 to 128 non-control characters.");
+            throw Validation($"Password must contain {minimumLength} to 128 non-control characters.");
         }
 
         return result;
@@ -749,7 +755,8 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
 
     private static bool VerifyPassword(string password, string stored)
     {
-        if (password.Length is < 12 or > 128 || password.Any(char.IsControl))
+        // Existing credentials remain usable when the creation policy is raised.
+        if (password.Length is < 8 or > 128 || password.Any(char.IsControl))
         {
             return false;
         }

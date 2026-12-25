@@ -26,7 +26,7 @@ public static class Program
         IServiceCollection services = builder.Services;
 
         services.AddCors();
-        services.AddOptions<AccessOptions>().BindConfiguration(AccessOptions.SectionName);
+        services.AddOptions<AccessOptions>().BindConfiguration(AccessOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
         IDataProtectionBuilder protection = services.AddDataProtection().SetApplicationName("KvmControl.Control");
         string? keyDirectory = builder.Configuration["DataProtection:KeyDirectory"];
         if (string.IsNullOrWhiteSpace(keyDirectory) && !builder.Environment.IsDevelopment())
@@ -48,8 +48,10 @@ public static class Program
         services.AddSingleton<ResourceStore>();
         services.AddOptions<IpamOptions>().BindConfiguration(IpamOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<ImageArtifactOptions>().BindConfiguration(ImageArtifactOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<Model.Options.RecycleBinOptions>().BindConfiguration(Model.Options.RecycleBinOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<ImageArtifactStore>();
         services.AddSingleton<IpamStore>();
+        services.AddSingleton<VmRecycleBinStore>();
         services.AddSingleton<VmCreationCoordinator>();
         services.AddSingleton<NodeConnectionCheck>();
         services.AddSingleton<NodeRegistry>();
@@ -119,6 +121,9 @@ public static class Program
             .AddScoped<AdminAccessService>()
             .AddScoped<AgentCapabilityService>()
             .AddScoped<ClusterManagementService>()
+            .AddScoped<HostDiagnosticsService>()
+            .AddScoped<VmOperationsService>()
+            .AddScoped<VmResourceLimitService>()
             .AddScoped<ImageManagementService>()
             .AddScoped<IpamManagementService>()
             .AddScoped<MetricsHistoryService>()
@@ -127,12 +132,14 @@ public static class Program
             .AddScoped<ProvisioningService>()
             .AddScoped<ResourceDirectoryService>()
             .AddScoped<VirtualMachineMetadataService>()
+            .AddScoped<VmLifecycleService>()
             .AddScoped<VmNetworkService>();
 
         services
             .AddHostedService<VncConsoleTicketCleanupService>()
             .AddHostedService<ControlInstanceHeartbeatService>()
             .AddHostedService<MetricsPollingService>()
+            .AddHostedService<RecycleBinCleanupService>()
             .AddHostedService<OperationWorker>();
 
         services.AddAuthentication(options =>
@@ -147,6 +154,7 @@ public static class Program
         services.AddSingleton<IAuthorizationHandler, AdminPermissionAuthorizationHandler>();
         services.AddSingleton<IAuthorizationHandler, AdminSuperAdminAuthorizationHandler>();
         services.AddAuthorization();
+        services.AddHttpForwarder();
 
         services.Configure<RouteOptions>(options =>
         {
@@ -193,6 +201,7 @@ public static class Program
 
         services.AddControllers(options =>
         {
+            options.Conventions.Add(new AdminEndpointPermissionConvention());
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
             options.Filters.AddService<ManagementAuditFilter>();
         })

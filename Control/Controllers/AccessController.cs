@@ -42,7 +42,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpGet("access/users")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<IReadOnlyList<AdminUserResponse>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListUsers(CancellationToken cancellationToken)
     {
@@ -50,7 +49,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpGet("access/users/{id}")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<AdminUserResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetUser(string id, CancellationToken cancellationToken)
     {
@@ -58,7 +56,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpPost("access/users")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<AdminUserResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateUser(CreateAdminUserInput? request, CancellationToken cancellationToken)
     {
@@ -66,7 +63,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpPut("access/users/{id}")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<AdminUserResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateUser(string id, UpdateAdminUserInput? request, CancellationToken cancellationToken)
     {
@@ -74,7 +70,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpDelete("access/users/{id}")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<DeletedResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DeleteUser(string id, [FromQuery] long? revision, CancellationToken cancellationToken)
     {
@@ -90,7 +85,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpGet("access/roles")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<IReadOnlyList<AdminRoleDescriptor>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListRoles(CancellationToken cancellationToken)
     {
@@ -98,7 +92,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpGet("access/roles/{id}")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<AdminRoleDescriptor>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRole(string id, CancellationToken cancellationToken)
     {
@@ -106,7 +99,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpPost("access/roles")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<AdminRoleDescriptor>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateRole(CreateAdminRoleInput? request, CancellationToken cancellationToken)
     {
@@ -114,7 +106,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpPut("access/roles/{id}")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<AdminRoleDescriptor>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateRole(string id, UpdateAdminRoleInput? request, CancellationToken cancellationToken)
     {
@@ -122,7 +113,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpDelete("access/roles/{id}")]
-    [AdminPermission("access.manage")]
     [ProducesResponseType<Response<DeletedResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DeleteRole(string id, [FromQuery] long? revision, CancellationToken cancellationToken)
     {
@@ -130,7 +120,6 @@ public sealed class AccessController(AdminAccessService accessService) : AdminCo
     }
 
     [HttpGet("audits")]
-    [AdminPermission("audit.read")]
     [ProducesResponseType<Response<IReadOnlyList<AuditEventResponse>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListAudit([FromQuery] int limit = 50, [FromQuery] long? before = null, CancellationToken cancellationToken = default)
     {

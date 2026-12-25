@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { IconGlobe, IconRefresh } from '@douyinfe/semi-icons';
 import { vmPath, type ApiClient } from '../api';
 import { ErrorNotice, LoadingPanel } from '../components';
+import { CopyValue } from '../CopyValue';
 import { formatDate } from '../format';
 import { useResource } from '../hooks';
 import { Button, Tag } from '../semi';
@@ -59,19 +60,19 @@ export default function VmNetwork({ api, node, name, uuid }: { api: ApiClient; n
                 <div>
                     <div className="detail-heading"><h3>网络配置</h3><Tag>{data.source ? sources[data.source] : '—'}</Tag></div>
                     <dl className="detail-grid">
-                        <div><dt>MAC 地址</dt><dd className="mono">{data.mac || '—'}</dd></div>
+                        <div><dt>MAC 地址</dt><dd className="mono"><CopyValue value={data.mac || ''} label="MAC 地址" display={data.mac || '—'} /></dd></div>
                         <div><dt>网桥</dt><dd className="mono">{data.bridge || '—'}</dd></div>
-                        <div><dt>配置地址</dt><dd className="mono">{data.address || '—'}</dd></div>
-                        <div><dt>网关</dt><dd className="mono">{data.gateway || '—'}</dd></div>
-                        <div><dt>DNS 服务器</dt><dd className="mono">{data.dnsServers?.join(' · ') || '—'}</dd></div>
+                        <div><dt>配置地址</dt><dd className="mono"><CopyValue value={data.address || ''} label="配置地址" display={data.address || '—'} /></dd></div>
+                        <div><dt>网关</dt><dd className="mono"><CopyValue value={data.gateway || ''} label="网关" display={data.gateway || '—'} /></dd></div>
+                        <div><dt>DNS 服务器</dt><dd className="mono"><CopyValue value={data.dnsServers?.join(' · ') || ''} label="DNS 服务器" display={data.dnsServers?.join(' · ') || '—'} /></dd></div>
                     </dl>
                 </div>
                 <div>
                     <div className="detail-heading"><h3>客户机上报</h3><Tag color={data.guestAgent === 'online' ? 'green' : 'grey'}>客户机代理 · {data.guestAgent ? agents[data.guestAgent] : '未知'}</Tag></div>
                     {data.interfaces?.length ? data.interfaces.map((item, index) =>
                         <dl className="detail-grid vm-interface" key={item.name + ':' + index}>
-                            <div><dt>网卡 / MAC</dt><dd>{item.name || '—'}<br /><span className="mono">{item.mac || '—'}</span></dd></div>
-                            <div><dt>上报地址</dt><dd className="mono">{item.addresses?.length ? item.addresses.join('\n') : '—'}</dd></div>
+                            <div><dt>网卡 / MAC</dt><dd>{item.name || '—'}<br /><span className="mono"><CopyValue value={item.mac || ''} label="网卡 MAC" display={item.mac || '—'} /></span></dd></div>
+                            <div><dt>上报地址</dt><dd className="mono"><CopyValue value={item.addresses?.join('\n') || ''} label="上报地址" display={item.addresses?.length ? item.addresses.join('\n') : '—'} /></dd></div>
                         </dl>) : <p className="muted">暂无客户机网卡数据，无法确认实际地址。</p>}
                 </div>
             </div>}

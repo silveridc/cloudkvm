@@ -1,26 +1,43 @@
 using Cluster.Interface;
-using Google.Protobuf;
-using Grpc.Core;
-using Kvm.Protos;
+using Cluster.Models.Options;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Primitives;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using Yarp.ReverseProxy.Forwarder;
 
 namespace Cluster.Services;
 
-// One session per managed guest, with a node-wide session limit.
-public sealed class VncConsoleService(IOptions<Models.Options.VncOptions> options, IVirshClient virshClient) : IVncConsoleService
+// Pending and active sessions both retain their per-VM reservation and node-wide slot.
+public sealed class VncConsoleService(
+    IOptions<VncOptions> options,
+    IVirshClient virshClient,
+    IHttpForwarder? forwarder = null,
+    IOptions<RpcOptions>? rpcOptions = null,
+    IHostApplicationLifetime? lifetime = null,
+    IWebsockifyDaemon? daemon = null,
+    WebsockifyTokenStore? tokenStore = null,
+    ILogger<VncConsoleService>? logger = null) : IVncConsoleService
 {
-    private const int _maximumFrameBytes = 1024 * 1024;
+    private static readonly ForwarderRequestConfig _forwarderConfig = new()
+    {
+        Version = HttpVersion.Version11,
+        VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+        ActivityTimeout = TimeSpan.FromHours(1),
+    };
+
     private readonly ConcurrentDictionary<string, VncConsoleSession> _sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _virtualMachineSessions = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _sessionSlots = new(Math.Clamp(options.Value.MaximumSessions, 1, 256));
+    private readonly ILogger<VncConsoleService> _logger = logger ?? NullLogger<VncConsoleService>.Instance;
 
-    // Only running managed guests can reserve a slot and receive an eight-character temporary password.
     public async Task<VncConsoleOpenResult> OpenAsync(string name, CancellationToken cancellationToken)
     {
-        VirshVirtualMachine? virtualMachine = await virshClient.GetVirtualMachineAsync(name, cancellationToken);
+        using CancellationTokenSource opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime?.ApplicationStopping ?? CancellationToken.None);
+        CancellationToken token = opening.Token;
+        VirshVirtualMachine? virtualMachine = await virshClient.GetVirtualMachineAsync(name, token);
         if (virtualMachine is null)
         {
             throw new InvalidOperationException("Virtual machine was not found or is not managed by KvmControl.");
@@ -36,29 +53,36 @@ public sealed class VncConsoleService(IOptions<Models.Options.VncOptions> option
             throw new InvalidOperationException("Virtual machine must be running before opening a VNC console.");
         }
 
-        if (!await _sessionSlots.WaitAsync(0, cancellationToken))
+        if (!await _sessionSlots.WaitAsync(0, token))
         {
             throw new InvalidOperationException("The VNC session limit has been reached.");
         }
 
-        string id = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        if (!_virtualMachineSessions.TryAdd(name, id))
+        string id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        string virtualMachineName = virtualMachine.Name;
+        if (!_virtualMachineSessions.TryAdd(virtualMachineName, id))
         {
             _sessionSlots.Release();
             throw new InvalidOperationException("A VNC console session already exists for this virtual machine.");
         }
 
-        bool passwordSet = false;
+        bool passwordAttempted = false;
         bool sessionCommitted = false;
         try
         {
-            TimeSpan lifetime = TimeSpan.FromSeconds(Math.Clamp(options.Value.SessionLifetimeSeconds, 30, 1800));
+            TimeSpan duration = TimeSpan.FromSeconds(Math.Clamp(options.Value.SessionLifetimeSeconds, 30, 1800));
+            DateTimeOffset expiresAt = DateTimeOffset.UtcNow.Add(duration);
             string password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(6));
-            await virshClient.SetVncPasswordAsync(name, password, lifetime, cancellationToken);
-            passwordSet = true;
-            int vncPort = await virshClient.GetVncPortAsync(name, cancellationToken);
+            passwordAttempted = true;
+            await virshClient.SetVncPasswordAsync(virtualMachine.Uuid, password, duration, token);
+            int vncPort = await virshClient.GetVncPortAsync(virtualMachine.Uuid, token);
+            token.ThrowIfCancellationRequested();
+            if (vncPort is < 1 or > 65535 || expiresAt <= DateTimeOffset.UtcNow)
+            {
+                throw new InvalidOperationException("The VNC console session could not be opened.");
+            }
 
-            VncConsoleSession session = new(id, name, DateTimeOffset.UtcNow.Add(lifetime), vncPort);
+            VncConsoleSession session = new(id, virtualMachineName, virtualMachine.Uuid, expiresAt, vncPort);
             if (!_sessions.TryAdd(id, session))
             {
                 throw new InvalidOperationException("Unable to register the VNC console session.");
@@ -71,61 +95,122 @@ public sealed class VncConsoleService(IOptions<Models.Options.VncOptions> option
         {
             if (!sessionCommitted)
             {
-                if (passwordSet)
+                if (passwordAttempted)
                 {
-                    await ExpirePasswordSafelyAsync(name);
+                    await ExpirePasswordSafelyAsync(virtualMachine.Uuid);
                 }
 
-                _virtualMachineSessions.TryRemove(new KeyValuePair<string, string>(name, id));
-                _sessionSlots.Release();
+                if (_virtualMachineSessions.TryRemove(new KeyValuePair<string, string>(virtualMachineName, id)))
+                {
+                    _sessionSlots.Release();
+                }
             }
         }
     }
 
-    // The first frame carries only the session ID, consumed exactly once.
-    // Forward only to loopback; either stream ending, cancellation or expiry ends the proxy.
-    public async Task ProxyAsync(IAsyncStreamReader<VncProxyFrame> requestStream, IServerStreamWriter<VncProxyFrame> responseStream, CancellationToken cancellationToken)
+    public async Task ProxyAsync(HttpContext context)
     {
-        if (!await requestStream.MoveNext(cancellationToken) || string.IsNullOrWhiteSpace(requestStream.Current.SessionId) || requestStream.Current.Data.Length != 0)
+        if (!context.Request.IsHttps || context.Request.QueryString.HasValue || !context.WebSockets.IsWebSocketRequest)
         {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "The first VNC proxy frame must identify a session and contain no data."));
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
         }
 
-        string sessionId = requestStream.Current.SessionId;
+        StringValues authorization = context.Request.Headers.Authorization;
+        if (authorization.Count != 1 || !ClusterRpcAuthentication.IsAuthorized(rpcOptions?.Value.Token ?? string.Empty, authorization[0]))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        StringValues sessionHeaders = context.Request.Headers["x-kvm-console-session"];
+        if (sessionHeaders.Count != 1 || !WebsockifyTokenStore.IsSessionId(sessionHeaders[0]))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        string sessionId = sessionHeaders[0]!;
         if (!_sessions.TryRemove(sessionId, out VncConsoleSession? session))
         {
-            throw new RpcException(new Status(StatusCode.NotFound, "VNC console session was not found."));
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
         }
 
-        if (session.ExpiresAt <= DateTimeOffset.UtcNow)
-        {
-            DisposeSession(session);
-            throw new RpcException(new Status(StatusCode.DeadlineExceeded, "VNC console session has expired."));
-        }
-
-        using TcpClient tcpClient = new();
-        using CancellationTokenSource proxyCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        proxyCancellation.CancelAfter(session.ExpiresAt - DateTimeOffset.UtcNow);
         try
         {
-            await tcpClient.ConnectAsync(IPAddress.Loopback, session.VncPort, proxyCancellation.Token);
-            using NetworkStream vncStream = tcpClient.GetStream();
-            Task requestTask = CopyRequestsAsync(requestStream, vncStream, proxyCancellation.Token);
-            Task responseTask = CopyResponsesAsync(sessionId, vncStream, responseStream, proxyCancellation.Token);
-            await Task.WhenAny(requestTask, responseTask);
-            proxyCancellation.Cancel();
-            await IgnoreCancellationAsync(requestTask);
-            await IgnoreCancellationAsync(responseTask);
+            TimeSpan remaining = session.ExpiresAt - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            VirshVirtualMachine? currentVirtualMachine = await virshClient.GetVirtualMachineAsync(session.VirtualMachineUuid, context.RequestAborted);
+            if (currentVirtualMachine is null || currentVirtualMachine.ConfigOnly
+                || currentVirtualMachine.State != VirshVirtualMachineState.Running
+                || !string.Equals(currentVirtualMachine.Uuid, session.VirtualMachineUuid, StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            int currentVncPort = await virshClient.GetVncPortAsync(session.VirtualMachineUuid, context.RequestAborted);
+            if (currentVncPort != session.VncPort)
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            using CancellationTokenSource proxy = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime?.ApplicationStopping ?? CancellationToken.None);
+            proxy.CancelAfter(remaining);
+            using CancellationTokenRegistration abort = proxy.Token.Register(context.Abort);
+            try
+            {
+                if (daemon is null || forwarder is null || tokenStore is null)
+                {
+                    throw new InvalidOperationException("The VNC WebSocket gateway is not configured.");
+                }
+
+                WebsockifyEndpoint endpoint = await daemon.GetEndpointAsync(proxy.Token);
+                using CancellationTokenRegistration daemonExit = endpoint.Exited.Register(proxy.Cancel);
+                tokenStore.Register(session, proxy.Token);
+                using HttpMessageInvoker client = CreateClient(endpoint.Port);
+                ForwarderError error = await forwarder.SendAsync(context, "http://localhost/", client, _forwarderConfig, new VncConsoleTransformer(sessionId), proxy.Token);
+                if (error != ForwarderError.None && !proxy.IsCancellationRequested)
+                {
+                    _logger.LogWarning("VNC WebSocket forwarding failed ({Category}).", error);
+                    FailProxy(context);
+                }
+            }
+            catch (Exception) when (proxy.IsCancellationRequested)
+            {
+                context.Abort();
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning("VNC WebSocket gateway failed ({Category}).", exception.GetType().Name);
+                FailProxy(context);
+            }
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning("VNC session verification failed ({Category}).", exception.GetType().Name);
+            FailProxy(context);
         }
         finally
         {
-            DisposeSession(session);
+            tokenStore?.Remove(sessionId);
+            await DisposeSessionAsync(session);
         }
     }
 
-    // Expired, unclaimed sessions lose their passwords and release their slots.
     public async Task CleanupExpiredSessionsAsync(CancellationToken cancellationToken)
     {
+        bool stopping = lifetime?.ApplicationStopping.IsCancellationRequested == true;
         foreach ((string id, VncConsoleSession session) in _sessions)
         {
             if (cancellationToken.IsCancellationRequested)
@@ -133,82 +218,86 @@ public sealed class VncConsoleService(IOptions<Models.Options.VncOptions> option
                 break;
             }
 
-            if (session.ExpiresAt <= DateTimeOffset.UtcNow && _sessions.TryRemove(id, out VncConsoleSession? expiredSession))
+            if ((stopping || session.ExpiresAt <= DateTimeOffset.UtcNow) && _sessions.TryRemove(id, out VncConsoleSession? expiredSession))
             {
                 await DisposeSessionAsync(expiredSession);
             }
         }
     }
 
-    // Subsequent request frames contain only nonempty data, at most 1 MiB.
-    private static async Task CopyRequestsAsync(IAsyncStreamReader<VncProxyFrame> requestStream, NetworkStream vncStream, CancellationToken cancellationToken)
+    private static HttpMessageInvoker CreateClient(int port)
     {
-        while (await requestStream.MoveNext(cancellationToken))
+        SocketsHttpHandler handler = new()
         {
-            VncProxyFrame frame = requestStream.Current;
-            if (!string.IsNullOrEmpty(frame.SessionId) || frame.Data.IsEmpty || frame.Data.Length > _maximumFrameBytes)
+            UseProxy = false,
+            UseCookies = false,
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.None,
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+            ActivityHeadersPropagator = null,
+            ConnectCallback = async (_, cancellationToken) =>
             {
-                throw new RpcException(new Status(StatusCode.InvalidArgument, "VNC data frames are invalid or too large."));
-            }
-
-            await vncStream.WriteAsync(frame.Data.Memory, cancellationToken);
-        }
+                Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                try
+                {
+                    await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), cancellationToken);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
+        };
+        return new HttpMessageInvoker(handler, disposeHandler: true);
     }
 
-    private static async Task CopyResponsesAsync(string sessionId, NetworkStream vncStream, IServerStreamWriter<VncProxyFrame> responseStream, CancellationToken cancellationToken)
+    private static void FailProxy(HttpContext context)
     {
-        byte[] buffer = new byte[32 * 1024];
-        while (!cancellationToken.IsCancellationRequested)
+        if (context.Response.HasStarted)
         {
-            int bytesRead = await vncStream.ReadAsync(buffer, cancellationToken);
-            if (bytesRead == 0)
-            {
-                return;
-            }
-
-            await responseStream.WriteAsync(new VncProxyFrame { SessionId = sessionId, Data = ByteString.CopyFrom(buffer, 0, bytesRead) }, cancellationToken);
+            context.Abort();
         }
-    }
-
-    private static async Task IgnoreCancellationAsync(Task task)
-    {
-        try
+        else
         {
-            await task;
+            context.Response.Clear();
+            context.Response.StatusCode = StatusCodes.Status502BadGateway;
         }
-        catch (OperationCanceledException)
-        {
-        }
-    }
-
-    private void DisposeSession(VncConsoleSession session)
-    {
-        ExpirePasswordSafelyAsync(session.VirtualMachineName).GetAwaiter().GetResult();
-        ReleaseSessionSlot(session);
     }
 
     private async Task DisposeSessionAsync(VncConsoleSession session)
     {
-        await ExpirePasswordSafelyAsync(session.VirtualMachineName);
-        ReleaseSessionSlot(session);
-    }
-
-    private void ReleaseSessionSlot(VncConsoleSession session)
-    {
-        if (_virtualMachineSessions.TryRemove(new KeyValuePair<string, string>(session.VirtualMachineName, session.Id)))
+        try
         {
-            _sessionSlots.Release();
+            await ExpirePasswordSafelyAsync(session.VirtualMachineUuid);
+        }
+        finally
+        {
+            if (_virtualMachineSessions.TryRemove(new KeyValuePair<string, string>(session.VirtualMachineName, session.Id)))
+            {
+                _sessionSlots.Release();
+            }
         }
     }
 
-    private async Task ExpirePasswordSafelyAsync(string name)
+    private async Task ExpirePasswordSafelyAsync(string expectedUuid)
     {
         try
         {
-            await virshClient.ExpireVncPasswordAsync(name, CancellationToken.None);
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+            VirshVirtualMachine? currentVirtualMachine = await virshClient.GetVirtualMachineAsync(expectedUuid, timeout.Token);
+            if (currentVirtualMachine is null
+                || !string.Equals(currentVirtualMachine.Uuid, expectedUuid, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            await virshClient.ExpireVncPasswordAsync(expectedUuid, timeout.Token);
         }
-        catch
+        catch (Exception exception)
         {
+            _logger.LogWarning("VNC password cleanup failed ({Category}).", exception.GetType().Name);
         }
     }
 }

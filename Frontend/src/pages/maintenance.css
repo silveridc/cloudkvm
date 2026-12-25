@@ -1,0 +1,65 @@
+.maintenance-panel { min-width: 0; overflow-wrap: anywhere; }
+.maintenance-panel .maintenance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.maintenance-panel .semi-input-number, .maintenance-panel .semi-select { width: 100%; }
+.maintenance-panel dl { margin: 0; }
+.maintenance-panel dt { color: var(--semi-color-text-2); }
+.maintenance-panel dd { margin: 4px 0 16px; }
+.maintenance-list { display: grid; gap: 12px; padding: 0; list-style: none; }
+.maintenance-list li { padding: 12px; border: 1px solid var(--semi-color-border); border-radius: 6px; min-width: 0; overflow-wrap: anywhere; }
+.maintenance-selection { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 16px; }
+.maintenance-panel .maintenance-scroll { max-width: 100%; overflow-x: auto; }
+.maintenance-panel table { width: 100%; border-collapse: collapse; }
+.maintenance-panel th, .maintenance-panel td { padding: 10px; text-align: left; border-bottom: 1px solid var(--semi-color-border); overflow-wrap: anywhere; }
+.maintenance-panel .maintenance-note { color: var(--semi-color-text-2); font-size: 12px; }
+.maintenance-form > .panel-body, .maintenance-diagnostics.page-stack { gap: 14px; }
+.maintenance-form .form-field, .maintenance-diagnostics .form-field { margin: 0; }
+.maintenance-form p, .maintenance-diagnostics p { margin: 0; line-height: 1.65; }
+.maintenance-form .panel-heading { flex-wrap: wrap; gap: 8px; }
+.maintenance-form .maintenance-identity { line-height: 1.65; }
+.maintenance-form .maintenance-policy-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.maintenance-toggles { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.maintenance-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--semi-color-border); }
+.maintenance-form > .panel-body > .semi-banner { margin-top: 0; }
+.maintenance-form .loading-panel, .maintenance-diagnostics .loading-panel { min-height: 100px; }
+.maintenance-limit-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 16px; }
+.maintenance-device-group { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 14px; gap: 12px; border: 1px solid var(--semi-color-border); border-radius: 8px; }
+.maintenance-device-group > legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
+.maintenance-device-group .maintenance-grid { gap: 12px; }
+.maintenance-device-values { display: grid; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--semi-color-border); }
+.maintenance-device-values > div { display: grid; gap: 3px; min-width: 0; font-size: 12px; line-height: 1.65; }
+.maintenance-device-values span { color: var(--semi-color-text-2); font-variant-numeric: tabular-nums; }
+.maintenance-live-option { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.maintenance-form .semi-input-number, .maintenance-form .semi-select, .maintenance-diagnostics .semi-input-number { min-width: 0; max-width: 100%; }
+.maintenance-diagnostics-query { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.maintenance-diagnostics-summary { padding: 12px; background: var(--semi-color-fill-0); border-radius: 8px; }
+.maintenance-diagnostics .maintenance-diagnostics-summary { gap: 12px; }
+.maintenance-diagnostics-summary > div { min-width: 0; font-size: 12px; }
+.maintenance-diagnostics .maintenance-diagnostics-summary dd { margin: 4px 0 0; }
+.maintenance-diagnostics-section { min-width: 0; }
+.maintenance-diagnostics-section > h3 { margin: 0 0 10px; font-size: 14px; }
+.maintenance-diagnostics .maintenance-list { margin: 0; gap: 8px; }
+.maintenance-unit-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.maintenance-unit-list li > div { display: flex; align-items: start; justify-content: space-between; gap: 6px; }
+.maintenance-unit-list strong { font-size: 12px; min-width: 0; }
+.maintenance-unit-list .semi-tag { flex-shrink: 0; }
+.maintenance-unit-list p { margin-top: 6px; color: var(--semi-color-text-2); font-size: 12px; }
+.maintenance-journal-scroll { max-height: 360px; overflow: auto; border: 1px solid var(--semi-color-border); border-radius: 8px; }
+.maintenance-diagnostics .maintenance-journal-list { gap: 0; }
+.maintenance-journal-list li { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--semi-color-border); border-radius: 0; font-size: 12px; line-height: 1.6; }
+.maintenance-journal-list li:last-child { border-bottom: 0; }
+.maintenance-journal-list time { color: var(--semi-color-text-2); font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+    .maintenance-panel .maintenance-grid { grid-template-columns: minmax(0, 1fr); }
+    .maintenance-panel .heading-actions { flex-wrap: wrap; }
+    .maintenance-selection { align-items: flex-start; }
+    .maintenance-panel th, .maintenance-panel td { padding: 8px 4px; }
+    .maintenance-form .maintenance-policy-grid { grid-template-columns: minmax(0, 1fr); }
+    .maintenance-form > .panel-body { padding: 14px; }
+    .maintenance-device-group { padding: 10px; }
+    .maintenance-device-group .maintenance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .maintenance-diagnostics-query { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .maintenance-diagnostics-query > .semi-button { grid-column: 1 / -1; justify-self: start; }
+    .maintenance-diagnostics .maintenance-diagnostics-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .maintenance-unit-list { grid-template-columns: minmax(0, 1fr); }
+    .maintenance-journal-list li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

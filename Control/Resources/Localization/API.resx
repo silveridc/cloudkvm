@@ -139,7 +139,10 @@
     <value>Resource not found</value>
   </data>
   <data name="admin_authentication_failed" xml:space="preserve">
-    <value>Management API authentication failed</value>
+    <value>Your sign-in session is invalid or expired. Please sign in again.</value>
+  </data>
+  <data name="invalid_login_credentials" xml:space="preserve">
+    <value>Incorrect username or password.</value>
   </data>
   <data name="cluster_request_failed" xml:space="preserve">
     <value>Cluster request failed</value>

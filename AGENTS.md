@@ -82,7 +82,7 @@ dotnet run --project Cluster --no-launch-profile -- --environment Development --
 主链路为 **管理 HTTP → Control 控制器 → 后台队列或直接 RPC → HTTPS gRPC → Cluster 宿主服务 → libvirt/QEMU/Linux 网络命令**。
 
 - **Control**：ASP.NET Core 管理 HTTP API、异步操作状态、指标快照和静态 noVNC 资源。`Control/Program.cs` 组织配置绑定、DI、后台服务与中间件。
-- **Cluster**：每个 Linux 宿主上的 gRPC 代理。`Cluster/Program.cs` 使用 HTTP/2，在 `/rpc` 下映射 `ClusterAgentService`；Control 的 `RpcPathHandler` 为请求添加该前缀。旧的 `Cluster/Controllers/ApiController.cs` 已从编译中排除，不是活动 API。
+- **Cluster**：每个 Linux 宿主上的 gRPC 代理。`Cluster/Program.cs` 同时启用 HTTP/1.1 与 HTTP/2，在 `/rpc` 下映射 `ClusterAgentService`，另在 `/consoles` 提供经节点认证的 WebSocket 转发；Control 的 `RpcPathHandler` 为 gRPC 请求添加 `/rpc` 前缀。旧的 `Cluster/Controllers/ApiController.cs` 已从编译中排除，不是活动 API。
 - **根目录 `cluster_agent.proto`**：共享 protobuf 契约，C# 命名空间为 `Kvm.Protos`。Control 直接生成客户端，Cluster 直接生成服务端；不要编辑 `obj` 下的生成文件。协议变更通常需同时调整 Control 的请求/响应映射和 Cluster 实现。回归项目通过 `ClusterApp` 程序集别名引用 Cluster，区分两端各自生成的消息类型。
 - `Control/wwwroot/noVNC` 是静态控制台前端；`pve-manager` 不在 .NET 解决方案或当前服务调用链中，不应当作运行依赖。
 
@@ -94,7 +94,9 @@ dotnet run --project Cluster --no-launch-profile -- --environment Development --
 
 排队接口要求去除首尾空白后长度为 1–128 的 `Idempotency-Key`。`OperationCache` 按小写节点名、操作类型和幂等键确定预留范围，用请求体的 SHA-256 指纹检查是否一致：同范围同请求复用操作，不同请求返回 409。Redis Lua 保证跨 Control 实例的原子预留与状态更新；Development 的内存回退只有进程内语义。
 
-区分**共享记录**和**本地执行**：队列是有界的进程内 `Channel`，保存可执行委托，容量包括排队和执行中的工作。Redis 保存操作记录、幂等预留、节点历史、实例心跳及 VNC 票据，**不是持久任务队列，没有任务重放机制**。查询未完成操作时，若其所属 Control 实例心跳已消失，会将操作标记为 `Aborted`。
+区分**共享记录**和**本地执行**：队列是有界的进程内待执行链表，以 `Channel` 唤醒 worker，保存可执行委托，容量包括排队和执行中的工作。Redis 保存操作记录、幂等预留、节点历史、实例心跳及 VNC 票据，**不是持久任务队列，没有任务重放机制**。查询未完成操作时，若其所属 Control 实例心跳已消失，会将操作标记为 `Aborted`。
+
+`POST /clusters/{node}/operations/{id}/cancel` 仅能把 `Queued` 原子转换为 `Cancelled`，与 worker 的执行认领竞争。需要 `operation.read`、原动作权限及原操作者身份或内置管理员身份，节点和对象范围仍生效。`vm.provision`、`images.upload` 的持久意图必须由业务接口协调，不接受通用取消。取消保留幂等预留；修改队列或缓存写入时必须保留执行代次和取消终态保护，并升级全部 Control 实例，不支持与旧写入路径混跑。
 
 ### 宿主能力与资源边界
 
@@ -108,16 +110,24 @@ VM 创建、删除、配置读取/更新和扩容共享按名称散列的**进�
 
 配置更新走 inactive XML → 定向修改 → `virsh define` → 持久配置读回校验；可选的 live 修改与持久结果分开，live 失败不代表持久更新回滚。磁盘仅允许扩容：原生受管 VM 要求唯一的 qcow2 `vda` 指向受管目录的 `disk.qcow2`；完整接管按已验证清单和 boot target 选择 raw/qcow2 文件，扩容前重查身份、引用和快照。复用现有 XML parser、mutator、configuration policy 和锁，不在 HTTP/gRPC 层另建实现。
 
+### VM 运维与诊断
+
+VM policy 使用独立 `urn:kvmcontrol:vm-operations` 元数据，绑定 UUID 与 inactive XML revision；删除保护必须同时覆盖预检、实际删除和创建回滚，不得把目录所有权 marker 当作未保护的证明。批量启停仅处理明确选择的 1–50 台 VM，按策略排序，逐台返回真实结果；正常关机超时不会强制断电。宿主自启另由 `VmOperations:Enabled` 默认关闭，开启后还需每 VM opt-in；Linux 可信目录中的 boot fence 必须先于枚举和宿主动作持久化，同一次 boot 不重放，agent 晚于启动窗口启动也不补开机。
+
+VM limits 以 UUID、revision 和明确 MAC/磁盘 target 定位，null 保留、0 清除，Mbps 为十进制单位。持久 define 与读回先于可选 live 应用，部分成功不得宣称回滚；configOnly 禁止设备限速修改，fullAdopted 保留清单验证。宿主诊断仅限内置超级管理员且需要 `inventory.read`，固定读取四个 systemd units；只返回 allowlist 结构，不返回 journal MESSAGE、任意命令或原始 stderr。
+
 ### 指标与控制台
 
 - Control 的 `MetricsPollingService` 有界并发轮询节点，`MetricsStore` 保存进程内快照；集群列表不做请求时节点扇出。轮询失败保留最后成功值，在线状态依据成功时间判断。Cluster 从 procfs 和受管活动域的 `virsh domstats` 采集指标；VM CPU 需要前后样本。protobuf 可选字段的缺失应保留为缺失/null，不要补成零。
-- VNC 链路为 **浏览器 noVNC → 同源 Control WebSocket → 双向 gRPC → Cluster loopback TCP**，不是公开宿主 VNC 端口。创建控制台时生成临时节点会话/密码，再由 Control 发一次性票据；密码放在 noVNC URL fragment，票据放在 Secure、HttpOnly、SameSite=Strict cookie 中。`VncConsoleProxy` 校验同源并原子消费票据（Redis GETDEL）；Cluster 会话也是一次性的进程内状态。两端 cleanup 服务清理过期资源。
+- VNC 链路为 **浏览器 noVNC → 同源 Control WebSocket → YARP/HTTPS → Cluster WebSocket → loopback websockify → loopback VNC TCP**，不是公开宿主 VNC 端口。Cluster HTTPS 同时启用 HTTP/1.1 与 HTTP/2。创建控制台时生成临时节点会话/密码，再由 Control 发一次性票据；密码放在 noVNC URL fragment，票据放在 Secure、HttpOnly、SameSite=Strict cookie 中。`VncConsoleProxy` 校验同源并原子消费票据（Redis GETDEL），仅向当前可用且非维护节点注入服务端 Bearer 与 session header，不透传浏览器敏感头。Cluster 原子消费会话、重查受管 VM UUID 和 VNC 端口后，将 session ID 注入内部 Host；websockify 通过 `--host-token` 和 `JSONTokenApi` 从独立 loopback HTTP 回调一次性取回端口，不写每次连接的 token 文件。websockify 由 Cluster 惰性启动并仅管理自己的子进程，默认独立端口 `6081`，回调端口 `0` 自动分配；不要接管或停止其他 websockify。两端 cleanup 服务清理过期资源。
 
 ### 认证与响应
 
 管理接口位于 `/api/v1/admin` 下：`auth` 管理账号会话，`resources` 管理区域/节点组/节点/镜像元数据，`access` 管理账号和权限，`audits` 按数字 ID 游标读取审计；现有宿主接口保持 `/clusters/{node}`。角色为 administrator/operator/reader；节点范围同时约束接口和全局列表，非 `access.manage` 账号不返回角色列表；仅超级管理员可执行的操作使用 `[AdminSuperAdmin]` 策略。资源更新/删除要求当前 `revision`，冲突返回 409，关联资源删除受外键约束。资源和账号变更与审计在同一数据库事务中。
 
 管理账号使用 PBKDF2 密码哈希和仅存哈希的 12 小时随机会话；每次请求重读账号启用状态、角色及范围。Control 使用 ASP.NET Core Authentication 和权限策略，仅接受 Bearer 会话；节点 RPC 使用独立的 Bearer 令牌。Control 中间件统一位于 `Control/Middlewares`（`ApiResponseMiddleware`、`AdminRequestGuardMiddleware`），负责响应包装、默认拒绝和维护模式检查；两端 RPC interceptor 处理节点认证与 RPC 异常。异常在 HTTP/RPC 边界转换为脱敏响应，不直接暴露宿主命令错误。
+
+所有管理控制器的普通权限均集中在 `AdminEndpointPermissionCatalog.CreateDefault()`（16 个控制器 / 112 个 action，含 107 个普通权限声明），使用 `For<TController>().Require(permission, nameof(Action))` 精确声明。MVC convention 为每个 selector 添加原 `AdminPermissionAttribute` metadata，由标准授权中间件执行；不按 HTTP verb 猜权限，不自动给未登记 action 放行。`AdminSuperAdmin`、`AdminSelfService`、`AllowAnonymous`、`ManagementMetadataOnly` 与业务对象 scope 校验仍独立保留。
 
 队列记录操作者、目标与关联 ID，并在执行前重新校验账号和节点策略；直接配置/扩容/控制台变更由 `ManagementAuditFilter` 审计。数据库、Redis 与宿主 RPC 没有跨系统原子事务；开始审计失败阻止宿主变更，终态审计失败记录错误且保留实际宿主结果，后续任务查询可重试写入。Cluster 在自身数据库保存清单快照和执行日志，启动时把中断记录标记为 `Unknown`，不重放操作。
 

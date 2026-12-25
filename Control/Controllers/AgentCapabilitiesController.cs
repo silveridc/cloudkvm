@@ -11,7 +11,6 @@ namespace Control.Controllers;
 public sealed class AgentCapabilitiesController(AgentCapabilityService capabilityService) : AdminControllerBase
 {
     [HttpGet("clusters/{node}/capabilities")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<AgentCapabilitiesResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCapabilities(string node, CancellationToken cancellationToken)
     {

@@ -1,7 +1,7 @@
 export type MaybeNumber = number | null | undefined;
 export type VmState = 'unspecified' | 'running' | 'blocked' | 'paused' | 'shutdown' | 'shutoff' | 'crashed' | 'powerManagementSuspended';
-export type OperationStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'aborted';
-export type PowerAction = 'start' | 'shutdown' | 'reboot' | 'force-off';
+export type OperationStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'aborted' | 'cancelled';
+export type PowerAction = 'start' | 'shutdown' | 'reboot' | 'force-off' | 'reset' | 'pause' | 'resume';
 export type BridgeType = 'linux' | 'open-vswitch';
 
 export interface HostMetrics {
@@ -157,6 +157,67 @@ export interface OperationSummary {
 }
 export interface OperationFilters { status?: string; type?: string; target?: string; actorId?: string; from?: string; to?: string }
 export interface OperationPage { items: OperationSummary[]; hasMore: boolean; nextCursor?: string | null; scanLimitReached: boolean }
-export interface Operation extends OperationSummary { result?: Vm | Bridge | NatRule | null; provisioningIntentId?: string | null }
+export interface Operation extends OperationSummary { result?: Vm | Bridge | NatRule | import('./maintenance-types').BatchPowerResult | null; provisioningIntentId?: string | null }
 export interface AcceptedOperation { operation: Operation; location: string }
 export interface VncConsole { url: string; expiresAt: string }
+export interface VmCredentialsResetRequest { expectedUuid: string; userName: string; password?: string; sshAuthorizedKeys?: string[] }
+export interface VmCredentialsReset { name: string; uuid: string; guestAgent: string; passwordApplied: boolean; sshKeysApplied: boolean }
+export interface VmRescueState { name: string; uuid: string; enabled: boolean; isoPath: string; rebooted: boolean }
+export interface ReinstallVmRequest {
+    expectedUuid: string;
+    imageVersionId: string;
+    baseImage?: string;
+    force: boolean;
+    start: boolean;
+    resetNvram: boolean;
+    cloudInit: { userName: string; sshAuthorizedKeys: string[]; ipv4Address: string; ipv4Gateway: string | null; dnsServers: string[]; searchDomain: string };
+}
+export interface VmRecycleBinItem {
+    id: string;
+    nodeId: string;
+    nodeName: string;
+    vmName: string;
+    vmUuid: string;
+    primaryIp?: string | null;
+    ownershipKind: string;
+    state: string;
+    retentionDays: number;
+    recycledAt: string;
+    expiresAt: string;
+    restoredAt?: string | null;
+    purgedAt?: string | null;
+    actorName: string;
+    revision: number;
+}
+export interface VmHardwareOptions {
+    name: string;
+    uuid: string;
+    revision: string;
+    bootOrder: string[];
+    machineType: string;
+    bios: string;
+    cpuMode: string;
+    cpuModel: string;
+    isTemplate: boolean;
+    configOnly: boolean;
+}
+export interface UpdateVmHardwareOptionsRequest {
+    expectedUuid: string;
+    expectedRevision: string;
+    bootOrder?: string[];
+    machineType?: string;
+    bios?: string;
+    cpuMode?: string;
+    cpuModel?: string;
+}
+export interface CloneVmRequest {
+    sourceExpectedUuid: string;
+    targetName: string;
+    linked: boolean;
+    bridgeName: string;
+    macAddress: string;
+    memoryMiB: number;
+    virtualCpuCount: number;
+    start: boolean;
+    cloudInit: { userName: string; sshAuthorizedKeys: string[]; ipv4Address: string; ipv4Gateway: string | null; dnsServers: string[]; searchDomain: string };
+}

@@ -11,6 +11,7 @@ The shared RPC definition is `cluster_agent.proto` in the repository root, with 
 - Cluster host operations require Linux `libvirt`/`virsh`, `qemu-img`, `ip`, `nft`, and optionally `ovs-vsctl`. Image registration additionally requires working Linux `bwrap` (bubblewrap) and `prlimit` sandboxing; missing tools or denied sandbox creation fail closed, with no unsandboxed fallback. Dependencies must be prepared by the host administrator; deployment does not install them.
 - Network changes are deny-by-default. Configure `Network:AllowedBridgePrefixes`, `Network:AllowedPorts`, and NAT CIDR allowlists; VM creation has its own `Provisioning:AllowedBridges` list. Add any allowed Open vSwitch bridge to `Provisioning:OpenVSwitchBridges` so libvirt receives the correct virtualport metadata.
 - Use HTTPS for Control-to-Cluster connections. Self-signed certificates can be allowed per node while retaining hostname validation.
+- VNC consoles additionally require `websockify` with the `JSONTokenApi` plugin and its `requests` dependency. Cluster HTTPS endpoints must allow both HTTP/1.1 (WebSocket) and HTTP/2 (gRPC).
 
 ## Databases and credentials
 
@@ -48,6 +49,8 @@ Cluster:
 
 Bootstrap settings create the first administrator only when the account table is empty. They never reset an existing account or recreate deleted accounts. Remove all `Access__Bootstrap*` settings together after initialization; leaving the username but removing its password fails startup validation. Passwords use salted PBKDF2; only hashes of random session tokens are stored. Sessions expire after 12 hours; account enablement, role and node scope are read on each authenticated request. Five consecutive password failures lock that account for 15 minutes.
 
+New and replacement passwords default to a 12-character minimum. `Access__MinimumPasswordLength` accepts 8–128; an isolated test deployment can explicitly select 8 without changing the default. Raising this creation policy does not invalidate existing credentials. Account updates may include `userName`; renaming preserves the account ID, role, scopes and audit history, checks uniqueness/revision and revokes the account's existing sessions.
+
 Management sessions authenticate exclusively with `Authorization: Bearer <session-token>` via ASP.NET Core Authentication (`AdminBearerAuthenticationHandler`); Cluster gRPC calls use `authorization: Bearer <rpc-token>` metadata, independent of management credentials.
 
 Node RPC credentials are encrypted with ASP.NET DataProtection. Back up the key directory with the Control database; all Control instances sharing a database must use the same persistent keys and application name. `DataProtection:KeyDirectory` is required outside Development. Restrict filesystem permissions; a custom directory is not automatically encrypted at rest on every platform. Losing these keys requires replacing the stored node credentials.
@@ -65,6 +68,8 @@ The management API includes:
 - Existing `/api/v1/admin/clusters/{node}` VM, network, metrics and operation routes. Cloud-init VM creation remains `POST /api/v1/admin/clusters/{node}/vms`, not a separate `createCloudinit` HTTP route.
 
 Builtin administrator/operator/reader roles remain available, with custom management roles at `/api/v1/admin/access/roles` (`custom:{roleId}` assignments). Builtin roles are immutable; custom-role changes/deletes require revision, and assigned roles cannot be deleted. **Only builtin administrator has `access.manage`; custom roles cannot grant it**, so access administration is not delegated by custom grants. Read the permission catalog rather than assuming broad write access: VM power, configuration, resize, metadata, create/delete and console use separate actions (`vm.power`, `vm.configure`, `vm.resize`, `vm.metadata.write`, etc.). A write/register/use grant does not implicitly grant read access.
+
+Endpoint permissions for all management controllers are declared centrally in `AdminEndpointPermissionCatalog`. The catalog maps exact controller types and CLR action names (`nameof`) to constants such as `AdminPermissions.Access.Manage` and `AdminPermissions.Images.Read`; controllers do not repeat permission attributes. `AdminEndpointPermissionConvention` adds permission metadata to every action selector for ASP.NET Core authorization. It does not infer permissions from HTTP verbs or grant permission to the whole controller. Unlisted actions retain default denial; invalid permissions, duplicate declarations and missing or ambiguous actions are rejected. Explicit anonymous, authenticated self-service and builtin-administrator markers remain on their actions. Service-side identity, node, IP-pool and image-version scope checks are unchanged.
 
 Authorization combines action permission, node scope and the applicable IP-pool/image-version object scope. Account fields `allIpPools`/`ipPoolIds` and `allImageVersions`/`imageVersionIds` are independent of `allNodes`/`nodes`; object scope does not grant actions or bypass node restrictions. New object scopes default empty for non-administrators, including builtin operator/reader: grant the required objects explicitly. Global grants require `allNodes`; `ipam.manage` and `images.manage` additionally require their all-object scope. The legacy `vm.write` alias expands only to create/power/delete/configure/resize, not console, adoption, metadata, image or IPAM actions. Lists are filtered server-side, and current account/role/scope is re-read for requests and before host admission. This is administrator-facing delegation, not user ownership/tenancy. Resource updates and deletes require current `revision`; stale requests return HTTP 409. Referenced resources cannot be deleted. Stable node names remain routing, metrics, finite operation-history and name-based permission keys; directory node IDs and persistent agent IDs provide the additional resource/host identity boundaries.
 
@@ -119,11 +124,47 @@ VM deletion requires `expectedUuid` from the current detail view on `DELETE /api
 
 Operations are **finite Redis/cache history**, not durable business intents or a job broker. `Cache:OperationRetentionHours` is declared as 24 but clamped to 168–720 hours when used (effective default seven days). Durable SQL provisioning and image registration intents and Cluster receipts survive independently; expired operation history does not authorize retry, replay or resource release. Work remains process-local, with no automatic replay after restart or owner loss.
 
+## VM maintenance APIs
+
+Paths below are relative to `/api/v1/admin/clusters/{node}` and require an authenticated management session plus the applicable node scope. UUIDs must come from the current VM detail, rather than a same-name replacement.
+
+| Function | HTTP route | Required permission |
+| --- | --- | --- |
+| Cancel queued operation | `POST /operations/{id}/cancel` | `operation.read` and the original action permission; original submitting account or builtin administrator only |
+| Read/update VM policy | `GET /vms/{name}/policy?expectedUuid={uuid}`; `PUT /vms/{name}/policy` | `vm.read` for GET; `vm.configure` for PUT |
+| Batch power | `POST /vms/power/batch` | `vm.power`; `operation.read` to inspect its operation |
+| Host diagnostics | `GET /diagnostics?minutes=15&lines=100` | Builtin administrator and `inventory.read` |
+| Read/update resource limits | `GET /vms/{name}/limits?uuid={uuid}`; `PUT /vms/{name}/limits?uuid={uuid}` | `vm.read` for GET; `vm.configure` for PUT |
+
+Cancellation only wins while a supported operation is `queued`; a concurrent worker may claim it first, returning HTTP 409. It does not stop a running RPC or undo host changes. A successful cancellation returns HTTP 200 with terminal `cancelled`, and an authorized repeat observes that same result. Durable `vm.provision` and `images.upload` intents reject generic cancellation with HTTP 409 (`persistentIntent`); use their provisioning/image reconciliation and termination/cancel/abort APIs to handle reserved addresses or capacity. Cancellation does not release durable reservations. **Upgrade every Control instance before using cancellation**: old workers do not implement the same shared cancellation/start transition. Redis remains operation history, not a durable execution queue.
+
+Policy PUT requires all fields: `expectedUuid`, current `revision`, `deleteProtection`, `autoStart`, `startupOrder` (0–999), `startupDelaySeconds` (0–300), and `shutdownTimeoutSeconds` (1–600). A VM with no policy defaults to `deleteProtection=false`, `autoStart=false`, `startupOrder=0`, `startupDelaySeconds=0`, and `shutdownTimeoutSeconds=60`. Changes target persistent managed-domain metadata and reject stale identity/revision. Delete protection must be explicitly disabled before deletion; enabling it does not take ownership of unmanaged storage.
+
+Controlled host startup is separately **off by default**, even when a VM policy has `autoStart=true`. Cluster configuration is `VmOperations:Enabled=false`, `StateDirectory=/var/lib/kvmcontrol/vm-operations`, `StartupWindowSeconds=300` (valid range 1–1800). `Enabled` gates the boot worker, not policy or manual batch APIs. Enable it only on Linux with a trusted absolute, host-local private directory, owned by the Cluster process identity (normally root), mode `0700`, with trusted ancestors and no links. Fence files are private regular files; preserve the directory across agent restarts and share it between agents on the same host. The worker claims a host boot-ID fence before any VM start, then admits a single pass only if the observed host uptime is within the window. An elapsed window, failure or cancellation retains the fence; restarting the agent does not replay the pass. Do not delete the current boot fence to retry or combine this startup mechanism with native libvirt autostart on the same VM; conflicts are refused rather than silently changing libvirt's setting.
+
+Batch JSON is `{"action":"start","targets":[{"name":"vm-a","uuid":"<current-vm-uuid>"}]}`; `action` is only `start` or `shutdown`, with 1–50 distinct names and UUIDs on one node. Send `Idempotency-Key`; HTTP 202 and `Location` identify the queued `vm.power.batch` operation. Inspect the terminal operation's per-VM `results`, including failure, skip, timeout and cancellation: the batch is not a transaction and successful VMs are not rolled back when another fails. Starts follow ascending policy order and startup delays; shutdown reverses the order and waits up to each VM's shutdown timeout. Shutdown is graceful only, with **no force-off fallback**.
+
+Diagnostics defaults to a 15-minute window and 100 journal entries; allowed ranges are 1–60 minutes and 1–200 lines. It inspects only `libvirtd.service`, `virtqemud.service`, `virtnetworkd.service`, and `websockify.service`. Output is an explicit structural allowlist: observation time/window, availability/truncation, unit load/active/sub states, and journal timestamp/unit/optional priority/category. Raw `MESSAGE`, command lines, arbitrary journal fields and stderr are not returned. Check `systemdStatus`, `journalStatus`, per-unit availability and `truncated`; unavailable or missing units are not proof of host health. Cluster's console websockify is a managed child, so absence of a separate `websockify.service` is possible.
+
+Limits PUT additionally requires body `expectedUuid` equal to the query UUID and the current inactive-XML `revision`. Select a network interface by exact `interfaceMac` for `inboundMbps`/`outboundMbps`, or a disk by `diskTarget` for `totalBytesPerSecond`/`readBytesPerSecond`/`writeBytesPerSecond` and `totalIops`/`readIops`/`writeIops`. At least one numeric change and its matching selector are required. Omitted/null numeric fields retain existing values; explicit `0` clears that base limit. Network input is a nonnegative integer in decimal Mbps, converted to libvirt KiB/s as `floor(Mbps * 1_000_000 / 8192)`; readback includes actual KiB/s and its effective decimal Mbps, so rounding is visible. Disk throughput is bytes/s; IOPS is operations/s. Positive total and directional values cannot coexist within the same throughput/IOPS family; explicitly clear an old conflicting value instead of omitting it. Unsupported advanced tuning/devices are refused. Configuration-only adopted VMs may be read but cannot have limits changed; managed ownership and full-adoption checks still apply.
+
+Limits update defines and reads back persistent XML first. `applyLive` defaults to `false`; a shutoff VM takes persistent limits on its next start. Check `persistentApplied`, `liveApplied`, and `liveMessage` separately, even on HTTP 200. Requested live updates may fail or partially apply after persistent success; they do not roll back the persistent configuration, and retrying requires a fresh read/revision.
+
+These contracts document the implementation and operating constraints; they do not assert that this revision has passed integration tests or been deployed.
+
 ## VM details and monitoring
 
 The VM list shows authorized planned primary IPv4 addresses and supports IP search. Creation generates an editable locally administered unicast MAC. The detail page compares the saved network plan with guest-agent observations at `GET /api/v1/admin/clusters/{node}/vms/{name}/network?uuid={uuid}`. Newly provisioned guests get an agent channel and a virtio balloon configured to request memory statistics every ten seconds. Existing domain definitions are unchanged. Guests need a running QEMU guest agent to report interfaces.
 
 The VM history route `GET /api/v1/admin/clusters/{node}/vms/{name}/metrics/history?uuid={uuid}&hours=24` supports 1, 24 or 168 hours. Control retains the latest valid sample per minute for up to seven days in MySQL. Missing measurements stay null. The overview separates managed and active counts. Operation details include a timeline and a downloadable log. Use `GET /api/v1/admin/clusters/{node}/operations/pending?kind=creation` or `kind=upload` to find authorized unresolved attempts after cached history expires.
+
+## VNC console transport
+
+The existing noVNC `vnc_lite.html` connects to the same-origin Control WebSocket. Control validates Origin and consumes the one-use Secure/HttpOnly cookie, then uses YARP to forward to the currently enabled, non-maintenance Cluster over HTTPS. Browser Authorization, cookies and tracing headers are not sent to the node. VNC passwords remain in the URL fragment, never in the WebSocket URL.
+
+Cluster authenticates the node Bearer credential, consumes its in-memory session, and rechecks the managed VM UUID and IPv4 loopback VNC port. It proxies to its own loopback-only websockify child. Internal Host injection carries the random session ID to `--host-token`; `JSONTokenApi` atomically consumes it through a separate private loopback HTTP callback. No per-connection token file is written. Neither the callback nor the VNC TCP port is exposed on the node HTTPS listener.
+
+`Vnc:WebsockifyPath` defaults to `/usr/bin/websockify`, `WebsockifyPort` to `6081`, and `WebsockifyCallbackPort` to `0` (an available private port). Choose an unused websockify port; the agent refuses to attach to an existing listener. Cluster manages only its own child process, starts it lazily on console connection, and restarts it for a later connection if it exits. Disconnect/expiry invalidates the session and expires the temporary VNC password. Upgrade Control and Cluster together because the previous gRPC console streaming RPC has been removed.
 
 ## Configuration limits
 
@@ -137,6 +178,7 @@ Keys below are configuration sections; environment variables replace `:` with `_
 | Cluster validation sandbox | `BubblewrapPath=/usr/bin/bwrap`, `PrlimitPath=/usr/bin/prlimit`, `QemuImgPath=/usr/bin/qemu-img`, `SandboxUid=65534`, `SandboxGid=65534`, `SandboxMemoryBytes=1073741824` (1 GiB), `SandboxProcessLimit=32`, `SandboxCpuSeconds=120`, `MaximumToolOutputBytes=1048576` (1 MiB) |
 | Cluster `Provisioning` | `MaximumMemoryMiB=262144`, `MaximumVirtualCpuCount=64`, `MaximumVirtualMachines=256`, `AllowedBridges=[]`, `OpenVSwitchBridges=[]`, `AllowExistingVirtualMachineAdoption=false` |
 | Control `Operations` | `QueueCapacity=64` (queued + running), `WorkerCount=4`, `ExecutionTimeoutMinutes=30` |
+| Cluster `VmOperations` | `Enabled=false`, `StateDirectory=/var/lib/kvmcontrol/vm-operations`, `StartupWindowSeconds=300` (1–1800); controlled host startup requires Linux and a persistent private boot-fence directory |
 
 Cluster image-transfer settings have hard safety bounds; raising Control's accepted limits does not raise the agent's limits. In the service host, `ImageTransfer:ImageDirectory` follows `Provisioning:BaseImageDirectory` (default `/var/lib/kvmcontrol/images`); do not configure a separate upload root. Unknown attempts retain reservations and can exhaust admission quotas until safely reconciled.
 
@@ -189,7 +231,7 @@ The node flag controls new adoptions, not already-adopted guests. Stop competing
 
 ## Regression checks
 
-**This documentation-only iteration did not run commands, tests, services or database checks. Runtime behavior and the current feature set remain unverified this iteration; results from earlier feature batches are not a PASS for this revision.** The commands below describe separate verification procedures, not results from this update.
+**This documentation update checked source contracts and documentation diffs only; it did not run builds, tests, deployments, services or database checks. Runtime acceptance remains pending; results from earlier feature batches are not a PASS for this revision.** The commands below describe separate verification procedures, not results from this update.
 
 The checks are a console executable; assertion failures exit nonzero. There are no test-group filters and `dotnet test --filter` does not apply.
 

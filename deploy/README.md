@@ -44,8 +44,10 @@ tar -C artifacts -czf kvmcontrol-release.tar.gz control-release
 - systemd 正在运行，GNU coreutils、util-linux `flock`、`systemd-analyze`。
 - MySQL 8.0+：Control 和每台 Cluster 分别使用独立数据库与账号。先由管理员创建空库和账号；应用账号在自己的库中需要 schema/DDL 和读写权限。应用启动时准备 schema，脚本不创建数据库或修改数据库账号。
 - Control 的 Redis，以及持久的 DataProtection 密钥目录。共享 Control 数据库的实例还必须共享同一密钥；备份时数据库和密钥一起备份。
-- 自备 HTTPS PFX 证书，名称匹配实际访问地址。脚本不使用开发证书，也不自动生成自签证书；Cluster 保持 HTTP/2。
+- 自备 HTTPS PFX 证书，名称匹配实际访问地址。脚本不使用开发证书，也不自动生成自签证书；Cluster 同时启用 HTTP/1.1（控制台 WebSocket）和 HTTP/2（gRPC）。
 - Cluster 宿主由管理员预先准备 libvirt、`virsh`、`qemu-img`、`qemu-system-x86_64`、`ip`、`bridge`、`nft`，按需准备 `ovs-vsctl`，并配置可用的 OVMF。镜像路径登记还必须具备 Linux **bubblewrap (`/usr/bin/bwrap`)**、**util-linux `prlimit` (`/usr/bin/prlimit`)** 和 `/usr/bin/qemu-img`；需允许配置的非特权 UID/GID 在隔离命名空间中读取只读验证输入。缺工具、禁止命名空间或资源限制失败时拒绝验证，不回退为非沙箱执行。目录权限、QEMU DAC、SELinux/AppArmor 和沙箱能力由宿主管理员验证，不能用递归放宽 VM 目录权限代替。
+
+- 控制台还需要支持 `JSONTokenApi` 的 websockify 及 Python `requests` 依赖。`Vnc__WebsockifyPath` 指向其绝对可执行路径，默认 `/usr/bin/websockify`；独立 loopback 端口默认 `6081`，不要与已有 websockify 服务冲突。Cluster 按需管理自己的子进程，HTTP token 回调在另一个 loopback 随机端口（`Vnc__WebsockifyCallbackPort=0`），不为每次连接写 token 文件，不需开放防火墙。
 
 没有自动下载依赖、执行数据库管理 SQL、创建网桥、绑定物理网口、修改 nft/sysctl 或开放防火墙。节点白名单和存储均由管理员准备。
 
@@ -76,11 +78,45 @@ Control 默认密钥目录 `/var/lib/kvmcontrol/control-keys` 在首次安装时
 
 首次管理员使用 `Access__BootstrapUserName` / `Access__BootstrapPassword`（12–128 个非控制字符）。成功登录后，**一起移除三个 `Access__Bootstrap*` 配置行**；只移除密码但保留用户名会导致下次启动校验失败。已有账号不会因为引导设置变化而重置。管理端仅支持账号会话 Bearer 认证。
 
+新建或替换密码的最低长度由 `Access__MinimumPasswordLength` 控制，默认 12，允许 8–128；隔离测试环境可显式设为 8，默认部署无需修改。提高此策略不会让已有密码突然失效。编辑账号可提交 `userName` 更名，保留账号 ID、角色、范围及审计历史；更名或更换密码会注销该账号的已有会话，需要重新登录。
+
 这是管理端，不是用户门户或租户平台。内置管理员可在账号/角色管理中分配自定义动作权限及独立的节点/IP 池/镜像版本对象范围；`access.manage` 只属于内置 administrator，不能授予自定义角色。写入/登记/使用权限不隐含读取，对象范围也不自动授予动作。升级不会把旧目录镜像或文件头观测自动提升为已验证副本。
 
 Cluster 的 `Rpc__Token` 必须与 UI 中保存的节点 RPC 令牌一致，升级不更换此值。Control 节点地址用 HTTPS 根地址，不加 `/rpc`。`Clusters:Nodes` 只首次导入；建议部署后通过 UI 管理。默认 `local` 是未配置的导入节点，可通过 UI 编辑或移除。改变配置源并不会覆盖数据库节点。
 
 IPAM/镜像/执行默认限额见[根 README](../README.md#configuration-limits)及两份环境模板的注释项；模板不会自动启用新动作。Control `Ipam` 默认为每池 4096 个登记地址、每账号 256 个在途意图、每页上限 100；`ImageArtifacts` 默认为单镜像 64 GiB/虚拟 16 TiB、每操作者 1 个/每节点 2 个登记、每节点预留 128 GiB、空闲 60 秒/总计 3600 秒。Cluster `ImageTransfer` 对应物理 64 GiB/虚拟 16 TiB、2 个传输、暂存 128 GiB、保留空闲 2 GiB、60/3600 秒及验证 180 秒；验证器默认 UID/GID 65534、内存 1 GiB、32 个进程、CPU 120 秒、输出 1 MiB。Agent 上限不可通过提高 Control 设置绕开；服务内镜像根跟随 `Provisioning:BaseImageDirectory`。这些不是实际容量或沙箱可用性保证。
+
+### VM 运维配置与接口约束
+
+以下路径均相对 `/api/v1/admin/clusters/{node}`，需要账号会话及节点范围；配置模板和文档不代表功能已部署或测试通过。
+
+| 功能 | 接口 | 权限与关键限制 |
+| --- | --- | --- |
+| 取消排队操作 | `POST /operations/{id}/cancel` | 提交者本人或内置 administrator，且同时具有 `operation.read` 和原动作权限；仅 `queued` 可取消 |
+| VM 策略 | `GET /vms/{name}/policy?expectedUuid={uuid}`、`PUT /vms/{name}/policy` | GET 为 `vm.read`，PUT 为 `vm.configure`；更新绑定当前 UUID 与 revision |
+| 批量电源 | `POST /vms/power/batch` | `vm.power`，查询操作另需 `operation.read`；只接受 `start`/`shutdown` 和同节点 1–50 个不重复的 `{name,uuid}` |
+| 母机诊断 | `GET /diagnostics?minutes=15&lines=100` | 内置 administrator 加 `inventory.read`；minutes 范围 1–60，lines 范围 1–200 |
+| 资源限额 | `GET /vms/{name}/limits?uuid={uuid}`、`PUT /vms/{name}/limits?uuid={uuid}` | GET 为 `vm.read`，PUT 为 `vm.configure`；PUT body 的 `expectedUuid` 必须匹配 query，并提交当前 revision |
+
+通用取消返回终态 `cancelled`，不终止运行中 RPC，也不撤销宿主变更；执行线程先领取时返回 409。持久意图 `vm.provision` / `images.upload` 返回 409（`persistentIntent`），必须通过各自的对账、安全终结或取消/中止接口处理 IP 和容量占用。**启用取消前先升级全部 Control 实例**，旧 worker 不遵循相同的取消/开始原子状态转换，不能混跑后依赖取消阻止执行。
+
+策略更新 body 完整提交 `expectedUuid`、`revision`、`deleteProtection`、`autoStart`、`startupOrder`（0–999）、`startupDelaySeconds`（0–300）、`shutdownTimeoutSeconds`（1–600）；无策略时后五项默认为 false、false、0、0、60。删除保护需先显式关闭才能删除。批量 body 为 `action` 和 `targets`，另需 `Idempotency-Key`；202 的 `Location` 指向 `vm.power.batch` 操作。逐台结果可能不同，整批不具事务性，已完成的 VM 不回滚；启动按策略顺序及间隔，关机逆序并使用各 VM 的超时，超时也不执行强制关机。
+
+Cluster 的受控宿主开机启动默认关闭；以下为环境配置默认值，仅 `Enabled` 控制开机 worker，不关闭策略或手动批量 API：
+
+```text
+VmOperations__Enabled=false
+VmOperations__StateDirectory="/var/lib/kvmcontrol/vm-operations"
+VmOperations__StartupWindowSeconds=300
+```
+
+窗口允许 1–1800 秒，按宿主 uptime 判断。启用前准备可信、无链接的 Linux 绝对目录；目录由 Cluster 运行身份（模板为 root）持有且为 `0700`，祖先目录也须可信。状态目录保存在发布目录之外、同宿主代理共用，并跨服务重启保留私有普通 fence 文件。worker 在启动 VM 前先占用宿主 boot-ID fence；超出窗口、执行失败或取消也保留 fence，不在同一次宿主启动中因代理重启而重放。不要删除当前 boot fence 触发重试，不与同 VM 的 libvirt 原生 autostart 并用；检测到冲突会拒绝，不自动替管理员修改原生设置。单台 VM 的 `autoStart` 默认为 false，启用 worker 本身不会自动接管未受管 VM。
+
+诊断固定检查 `libvirtd.service`、`virtqemud.service`、`virtnetworkd.service`、`websockify.service` 四个 unit。只返回时间/窗口、可用性与截断状态、unit load/active/sub 状态及 journal 时间/unit/可选 priority/category 白名单；不返回 `MESSAGE`、任意日志正文、命令行或 stderr。应读取 `systemdStatus` / `journalStatus` / `truncated`，不能把缺失或不可用解释为健康。控制台 websockify 为代理自己的子进程，不要求另有 `websockify.service`。
+
+资源限额按 `interfaceMac` 定位网卡、`diskTarget` 定位磁盘；缺省/null 保留原数字值，0 清除对应基础限额。`inboundMbps` / `outboundMbps` 为十进制整数 Mbps，写入 KiB/s 时向下取整 `Mbps * 1_000_000 / 8192`，读回包含实际 KiB/s 及有效 Mbps。磁盘 `totalBytesPerSecond` / `readBytesPerSecond` / `writeBytesPerSecond` 使用 bytes/s，`totalIops` / `readIops` / `writeIops` 使用 operations/s；同一类的正 total 与正 read/write 不可并存，清除旧冲突值需显式提交 0。更新至少包含一个数字改动及匹配选择器，拒绝不支持的高级调优/设备；configOnly 可读但禁止修改限额。先持久定义并读回，`applyLive=false` 默认不改运行态；始终分别检查 `persistentApplied`、`liveApplied`、`liveMessage`。live 失败/部分成功不回滚已保存配置，关机 VM 在下次启动应用；重试前重读 revision。
+
+所有管理控制器的操作权限统一在 `AdminEndpointPermissionCatalog` 登记：通过 controller 类型、`nameof` CLR action 和 `AdminPermissions` 常量分组声明，控制器不再重复标注权限字符串。未登记的新 action 继续默认拒绝，错误权限、重复登记、缺失或有歧义的方法会阻止应用构建端点。匿名登录、自助接口和内置管理员额外限制保留原标记，节点/IP 池/镜像对象及身份校验仍在服务层；不根据 HTTP 动词或方法名猜测权限。完整请求约定见[根 README 的运维接口说明](../README.md#vm-maintenance-apis)。
 
 ## 4. 现有虚拟机：默认不接管 / 手动接管配置
 
@@ -183,4 +219,4 @@ sudo bash scripts/test-deploy-linux.sh
 
 `test-deploy-linux.sh` 需要 Linux root、`unshare`/`mount` 和 .NET 10 ASP.NET Core runtime。它创建私有挂载命名空间，为 `/etc`、`/opt`、`/var/lib`、安装锁绑定临时目录，使用模拟 `systemctl`，不修改真实服务或宿主配置。测试占位配置拒绝、两端安装、配置/证书权限/密钥保留、重复执行、升级链接、停止失败恢复、激活重试、所有权拒绝、额外/损坏文件，以及单独挂载发布目录。真实 `systemd-analyze verify` 检查生成的 unit；不以测试代替实际宿主验收。
 
-本轮文档更新未执行命令、测试、服务启动或数据库访问，**当前功能、安装包及运行时均未在本轮复验**；不能把之前功能批次的构建/测试结果视作本版本通过。Windows/WSL 构建、浏览器夹具或 unit 检查也不代表实际 Linux KVM 宿主验收。证书、数据库账户、沙箱、QEMU 文件权限、SELinux/AppArmor 和实际 VNC 传输需另行在获授权环境验收；不要为检查部署而修改真实 VM。
+本轮文档更新仅核对源码约定与文档差异，未执行构建、回归测试、部署、服务启动或数据库访问，**运行时验收仍待单独完成**；不能把之前功能批次的构建/测试结果视作本版本通过。Windows/WSL 构建、浏览器夹具或 unit 检查也不代表实际 Linux KVM 宿主验收。证书、数据库账户、沙箱、QEMU 文件权限、SELinux/AppArmor 和实际 VNC 传输需另行在获授权环境验收；不要为检查部署而修改真实 VM。

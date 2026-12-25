@@ -1,22 +1,61 @@
-using Control.Interface;
 using Control.Model;
-using Google.Protobuf;
-using Grpc.Core;
-using Kvm.Protos;
-using System.Net.WebSockets;
+using Control.Resources;
+using System.Net;
+using System.Net.Http;
+using Yarp.ReverseProxy.Forwarder;
 
 namespace Control.Services;
 
-public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, VncConsoleTicketStore ticketStore)
+public sealed class VncConsoleProxy(
+    INodeRegistry registry,
+    VncConsoleTicketStore ticketStore,
+    IHttpForwarder forwarder,
+    ILogger<VncConsoleProxy> logger)
 {
-    private const int _maximumFrameBytes = 1024 * 1024;
+    private const string _ticketCookieName = "kvm-console-ticket";
+    private static readonly ForwarderRequestConfig _forwarderConfig = new()
+    {
+        Version = HttpVersion.Version11,
+        VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+        ActivityTimeout = TimeSpan.FromHours(1),
+    };
 
-    // Require a same-origin WebSocket and consume the one-use cookie before accepting the connection.
+    public static void WriteTicketCookie(HttpResponse response, VncTicketCreation ticket)
+    {
+        response.Cookies.Append(_ticketCookieName, ticket.Token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Expires = ticket.ExpiresAt,
+            Path = "/api/v1/consoles",
+        });
+    }
+
     public async Task ProxyAsync(HttpContext context)
     {
-        if (!context.WebSockets.IsWebSocketRequest
-            || !IsSameOrigin(context)
-            || !context.Request.Cookies.TryGetValue("kvm-console-ticket", out string? ticketToken))
+        try
+        {
+            await ForwardAsync(context);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("VNC WebSocket forwarding failed ({Category}).", exception.GetType().Name);
+            SetBadGateway(context);
+        }
+    }
+
+    private async Task ForwardAsync(HttpContext context)
+    {
+        if (!context.Request.IsHttps
+            || (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsConnect(context.Request.Method))
+            || context.Request.QueryString.HasValue
+            || context.Request.ContentLength is > 0 || context.Request.Headers.TransferEncoding.Count > 0
+            || !context.WebSockets.IsWebSocketRequest || !IsSameOrigin(context)
+            || !context.Request.Cookies.TryGetValue(_ticketCookieName, out string? ticketToken))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
@@ -24,49 +63,33 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
 
         VncConsoleTicket? ticket = await ticketStore.TakeAsync(ticketToken, context.RequestAborted);
         context.Response.Cookies.Delete("kvm-console-ticket", new CookieOptions { Path = "/api/v1/consoles" });
-        if (ticket is null)
+        if (ticket is null || !registry.TryGetNode(ticket.Node, out NodeConnection? connection) || connection is null
+            || connection.Maintenance
+            || string.IsNullOrWhiteSpace(connection.RpcToken))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
 
-        string? subProtocol = context.WebSockets.WebSocketRequestedProtocols.Contains("binary", StringComparer.Ordinal) ? "binary" : null;
-        using WebSocket browserSocket = await context.WebSockets.AcceptWebSocketAsync(subProtocol);
-        if (!clusterClientFactory.TryCreate(ticket.Node, out ClusterAgent.ClusterAgentClient? client) || client is null)
+        using SocketsHttpHandler handler = ClusterClientFactory.CreateHttpHandler(connection.AllowSelfSignedCertificate);
+        handler.UseProxy = false;
+        handler.UseCookies = false;
+        handler.AllowAutoRedirect = false;
+        handler.AutomaticDecompression = DecompressionMethods.None;
+        handler.ActivityHeadersPropagator = null;
+        handler.ConnectTimeout = TimeSpan.FromSeconds(10);
+        using HttpMessageInvoker client = new(handler, disposeHandler: false);
+        ForwarderError error = await forwarder.SendAsync(
+                context,
+                connection.Address.TrimEnd('/') + "/",
+                client,
+                _forwarderConfig,
+                new ClusterVncTransformer(ticket.ClusterSessionId, connection.RpcToken),
+                context.RequestAborted);
+        if (error != ForwarderError.None && !context.RequestAborted.IsCancellationRequested)
         {
-            await browserSocket.CloseOutputAsync(WebSocketCloseStatus.EndpointUnavailable, Resources.Localization.API.resource_not_found, CancellationToken.None);
-            return;
-        }
-
-        AsyncDuplexStreamingCall<VncProxyFrame, VncProxyFrame> clusterCall = client.ProxyVnc(cancellationToken: context.RequestAborted);
-        using CancellationTokenSource proxyCancellation = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-        try
-        {
-            await clusterCall.RequestStream.WriteAsync(new VncProxyFrame { SessionId = ticket.ClusterSessionId }, proxyCancellation.Token);
-            Task browserToCluster = CopyBrowserToClusterAsync(browserSocket, clusterCall.RequestStream, proxyCancellation.Token);
-            Task clusterToBrowser = CopyClusterToBrowserAsync(browserSocket, clusterCall.ResponseStream, proxyCancellation.Token);
-
-            // Cancel the other direction, then await both copies before CompleteAsync to avoid racing in-flight writes.
-            await Task.WhenAny(browserToCluster, clusterToBrowser);
-            proxyCancellation.Cancel();
-            await IgnoreCancellationAsync(browserToCluster);
-            await IgnoreCancellationAsync(clusterToBrowser);
-            try
-            {
-                await clusterCall.RequestStream.CompleteAsync();
-            }
-            catch (RpcException)
-            {
-                // The peer already terminated the call; no half-close is needed.
-            }
-        }
-        finally
-        {
-            clusterCall.Dispose();
-            if (browserSocket.State is WebSocketState.Open or WebSocketState.CloseReceived)
-            {
-                await browserSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
-            }
+            logger.LogWarning("VNC WebSocket forwarding failed ({Category}).", error);
+            SetBadGateway(context);
         }
     }
 
@@ -83,68 +106,70 @@ public sealed class VncConsoleProxy(IClusterClientFactory clusterClientFactory, 
             && string.Equals(originUri.Authority, context.Request.Host.Value, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task CopyBrowserToClusterAsync(WebSocket browserSocket, IClientStreamWriter<VncProxyFrame> requestStream, CancellationToken cancellationToken)
+    private static void SetBadGateway(HttpContext context)
     {
-        byte[] buffer = new byte[32 * 1024];
-        using MemoryStream message = new();
-        while (!cancellationToken.IsCancellationRequested)
+        if (!context.Response.HasStarted)
         {
-            WebSocketReceiveResult result = await browserSocket.ReceiveAsync(buffer, cancellationToken);
-            if (result.MessageType == WebSocketMessageType.Close)
-            {
-                return;
-            }
-
-            if (result.MessageType != WebSocketMessageType.Binary)
-            {
-                throw new WebSocketException("VNC proxy only accepts binary WebSocket frames.");
-            }
-
-            if (message.Length + result.Count > _maximumFrameBytes)
-            {
-                await browserSocket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "VNC frame exceeded the maximum size.", CancellationToken.None);
-                return;
-            }
-
-            message.Write(buffer, 0, result.Count);
-            if (!result.EndOfMessage)
-            {
-                continue;
-            }
-
-            await requestStream.WriteAsync(new VncProxyFrame { Data = ByteString.CopyFrom(message.GetBuffer(), 0, checked((int)message.Length)) });
-            message.SetLength(0);
+            context.Response.Clear();
+            context.Response.StatusCode = StatusCodes.Status502BadGateway;
+        }
+        else
+        {
+            context.Abort();
         }
     }
 
-    private static async Task CopyClusterToBrowserAsync(WebSocket browserSocket, IAsyncStreamReader<VncProxyFrame> responseStream, CancellationToken cancellationToken)
+    private sealed class ClusterVncTransformer(string sessionId, string rpcToken) : HttpTransformer
     {
-        while (await responseStream.MoveNext(cancellationToken))
+        public override async ValueTask TransformRequestAsync(
+            HttpContext context,
+            HttpRequestMessage proxyRequest,
+            string destinationPrefix,
+            CancellationToken cancellationToken)
         {
-            VncProxyFrame frame = responseStream.Current;
-            if (frame.Data.IsEmpty)
+            await base.TransformRequestAsync(context, proxyRequest, destinationPrefix, cancellationToken);
+            proxyRequest.RequestUri = new Uri(destinationPrefix.TrimEnd('/') + "/consoles");
+            proxyRequest.Content?.Headers.Clear();
+            foreach (string headerName in proxyRequest.Headers.Select(header => header.Key).ToArray())
             {
-                continue;
+                if (!IsWebSocketHandshakeHeader(headerName))
+                {
+                    proxyRequest.Headers.Remove(headerName);
+                }
             }
 
-            if (frame.Data.Length > _maximumFrameBytes)
+            proxyRequest.Headers.TryAddWithoutValidation("Authorization", $"Bearer {rpcToken}");
+            proxyRequest.Headers.TryAddWithoutValidation("x-kvm-console-session", sessionId);
+            proxyRequest.Headers.Host = null;
+        }
+
+        private static bool IsWebSocketHandshakeHeader(string name)
+        {
+            return name.Equals("Connection", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Upgrade", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Sec-WebSocket-Key", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Sec-WebSocket-Version", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Sec-WebSocket-Protocol", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Sec-WebSocket-Extensions", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public override async ValueTask<bool> TransformResponseAsync(HttpContext context, HttpResponseMessage? proxyResponse, CancellationToken cancellationToken)
+        {
+            if (proxyResponse?.StatusCode != HttpStatusCode.SwitchingProtocols)
             {
-                await browserSocket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "VNC frame exceeded the maximum size.", CancellationToken.None);
-                return;
+                context.Response.StatusCode = StatusCodes.Status502BadGateway;
+                return false;
             }
 
-            await browserSocket.SendAsync(frame.Data.Memory, WebSocketMessageType.Binary, true, cancellationToken);
-        }
-    }
+            foreach (string headerName in proxyResponse.Headers.Select(header => header.Key).ToArray())
+            {
+                if (!IsWebSocketHandshakeHeader(headerName) && !headerName.Equals("Sec-WebSocket-Accept", StringComparison.OrdinalIgnoreCase))
+                {
+                    proxyResponse.Headers.Remove(headerName);
+                }
+            }
 
-    private static async Task IgnoreCancellationAsync(Task task)
-    {
-        try
-        {
-            await task;
-        }
-        catch (OperationCanceledException)
-        {
+            return await base.TransformResponseAsync(context, proxyResponse, cancellationToken);
         }
     }
 }

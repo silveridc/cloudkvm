@@ -13,7 +13,7 @@ internal static class OperationAuditMetadata
         return type switch
         {
             "vm.create" or "vm.provision" => "vm.create",
-            "vm.power" => "vm.power",
+            "vm.power" or "vm.power.batch" => "vm.power",
             "vm.delete" => "vm.delete",
             "vm.adopt" => "vm.adopt",
             "network.bridge.create" => "network.bridge.create",
@@ -21,8 +21,21 @@ internal static class OperationAuditMetadata
             "network.nat.create" => "network.nat.create",
             "network.nat.delete" => "network.nat.delete",
             "images.upload" => "images.upload",
+            "vm.rescue" => "vm.rescue",
+            "vm.reinstall" => "vm.reinstall",
+            "vm.template" => "vm.configure",
+            "vm.clone" => "vm.create",
+            "vm.recycle" or "vm.restore" or "vm.purge" => "vm.delete",
             _ => null,
         };
+    }
+
+    public static bool SupportsCancellation(string type)
+    {
+        // New workflows must opt in after reviewing any durable business reservations.
+        return type is "vm.create" or "vm.power" or "vm.power.batch" or "vm.delete" or "vm.adopt"
+            or "vm.rescue" or "vm.reinstall" or "vm.template" or "vm.clone" or "vm.recycle" or "vm.restore" or "vm.purge"
+            or "network.bridge.create" or "network.bridge.delete" or "network.nat.create" or "network.nat.delete";
     }
 
     public static string Target(string? node, string? name)

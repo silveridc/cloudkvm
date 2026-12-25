@@ -59,6 +59,8 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
 
     public DbSet<VmMetricsMinuteRow> VmMetricsMinutes => Set<VmMetricsMinuteRow>();
 
+    public DbSet<VmRecycleBinRow> VmRecycleBin => Set<VmRecycleBinRow>();
+
     public DbSet<NodeAgentRow> NodeAgents => Set<NodeAgentRow>();
 
     public Task LockAccessAsync(CancellationToken cancellationToken = default)
@@ -338,6 +340,30 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             entity.HasOne<CreationIntentRow>().WithMany().HasForeignKey(row => row.IntentId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_ipam_binding_intent");
             entity.HasOne<IpamPoolRow>().WithMany().HasForeignKey(row => row.PoolId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_ipam_binding_pool");
             entity.HasOne<IpamAddressRow>().WithMany().HasForeignKey(row => row.AddressId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_ipam_binding_address");
+        });
+
+        modelBuilder.Entity<VmRecycleBinRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.AgentId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmUuid).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.CreationId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.IntentId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.IpBindingId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.PrimaryIp).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.OwnershipKind).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.State).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.ActorId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.CorrelationId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.ManifestSha256).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.NodeId, row.State }).HasDatabaseName("ix_recycle_node_state");
+            entity.HasIndex(row => new { row.State, row.ExpiresAt }).HasDatabaseName("ix_recycle_state_expires");
+            entity.HasIndex(row => new { row.VmUuid, row.State }).HasDatabaseName("ix_recycle_uuid_state");
+            entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_recycle_node");
         });
 
         foreach (IMutableEntityType entity in modelBuilder.Model.GetEntityTypes())

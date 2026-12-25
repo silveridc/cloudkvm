@@ -89,6 +89,10 @@ public sealed class ClusterExecutionInterceptor(ClusterDatabase database, ILogge
             CreateNatRuleRequest => "nat",
             DeleteNatRuleRequest mutation => mutation.Id,
             OpenVncConsoleRequest mutation => mutation.Name,
+            UpdateVmPolicyRequest mutation => mutation.Name,
+            UpdateVirtualMachineResourceLimitsRequest mutation => mutation.Name,
+            BatchVmPowerRequest => "vm-batch",
+            HostDiagnosticsRequest => "host-diagnostics",
             _ => null,
         };
         if (resource is null)

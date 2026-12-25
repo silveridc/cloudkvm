@@ -2,7 +2,7 @@ import type { AdminActor, AdminLogin, CurrentAdmin } from './resource-types';
 import type {
     AcceptedOperation, Bridge, BridgeType, ClusterNode, ConfigUpdate, CreateNatRequest,
     CreateVmRequest, HostStatus, NatRule, Operation, OperationSummary, PowerAction,
-    OperationPage, OperationFilters, SystemDisk, UpdateConfigRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmConfig, VncConsole,
+    OperationPage, OperationFilters, ReinstallVmRequest, SystemDisk, UpdateConfigRequest, UpdateVmHardwareOptionsRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmConfig, VmCredentialsReset, VmCredentialsResetRequest, VmHardwareOptions, VmRecycleBinItem, VmRescueState, VncConsole, CloneVmRequest,
 } from './types';
 
 export const ADMIN_API_PREFIX = '/api/v1/admin';
@@ -24,7 +24,7 @@ export function vmPath(node: string, name: string, suffix = ''): string {
     return apiPath(node, `/vms/${encodeURIComponent(name)}${suffix}`);
 }
 export function isTerminal(operation: Pick<Operation, 'status'>): boolean {
-    return ['succeeded', 'failed', 'aborted'].includes(operation.status);
+    return ['succeeded', 'failed', 'aborted', 'cancelled'].includes(operation.status);
 }
 export function consoleUrl(path: string, origin: string): string {
     const url = new URL(path, origin);
@@ -41,7 +41,7 @@ export function canAccessNode(actor: AdminActor, node: string): boolean {
     return Boolean(node.trim()) && (actor.allNodes || actor.nodes.some(name => name.toLowerCase() === node.toLowerCase()));
 }
 export function canWriteNode(actor: AdminActor, node: string): boolean {
-    return canAccessNode(actor, node) && actor.permissions?.some(permission => ['vm.create', 'vm.power', 'vm.delete', 'vm.configure', 'vm.resize', 'vm.console', 'vm.adopt', 'network.bridge.create', 'network.bridge.delete', 'network.nat.create', 'network.nat.delete'].includes(permission));
+    return canAccessNode(actor, node) && actor.permissions?.some(permission => ['vm.create', 'vm.power', 'vm.delete', 'vm.configure', 'vm.resize', 'vm.console', 'vm.adopt', 'vm.credentials', 'vm.rescue', 'vm.reinstall', 'network.bridge.create', 'network.bridge.delete', 'network.nat.create', 'network.nat.delete'].includes(permission));
 }
 function validateApiPath(path: string): void {
     if (!path.startsWith(`${ADMIN_API_PREFIX}/`) || /[\\#\s]/.test(path)) throw new ApiError('不支持的 API 地址。');
@@ -131,6 +131,45 @@ export class ApiClient {
     async updateConfig(node: string, name: string, request: UpdateConfigRequest) { return (await this.request<ConfigUpdate>(vmPath(node, name, '/config'), 'PUT', request)).data; }
     async resize(node: string, name: string, sizeGiB: number) { return (await this.request<SystemDisk>(vmPath(node, name, '/disk'), 'PUT', { sizeGiB })).data; }
     async console(node: string, name: string) { return (await this.request<VncConsole>(vmPath(node, name, '/consoles'), 'POST')).data; }
+    async resetCredentials(node: string, name: string, body: VmCredentialsResetRequest): Promise<VmCredentialsReset> {
+        return (await this.request<VmCredentialsReset>(vmPath(node, name, '/credentials'), 'POST', body)).data;
+    }
+    rescueMode(node: string, name: string, expectedUuid: string, signal?: AbortSignal) {
+        return this.get<VmRescueState>(vmPath(node, name, `/rescue?expectedUuid=${encodeURIComponent(expectedUuid)}`), signal);
+    }
+    setRescueMode(node: string, name: string, body: { expectedUuid: string; enable: boolean; reboot: boolean }, key: string) {
+        return this.enqueue(vmPath(node, name, '/rescue'), 'PUT', body, key);
+    }
+    reinstallVm(node: string, name: string, body: ReinstallVmRequest, key: string) {
+        return this.enqueue(vmPath(node, name, '/reinstall'), 'POST', body, key);
+    }
+    recycleVm(node: string, name: string, body: { expectedUuid: string; force: boolean; retentionDays?: number }, key: string) {
+        return this.enqueue(vmPath(node, name, '/recycle'), 'POST', body, key);
+    }
+    recycleBin(node: string, includeHistory = false, signal?: AbortSignal) {
+        return this.get<VmRecycleBinItem[]>(apiPath(node, `/recyclebin?includeHistory=${includeHistory ? 'true' : 'false'}`), signal);
+    }
+    restoreRecycledVm(node: string, id: string, start: boolean, key: string) {
+        return this.enqueue(apiPath(node, `/recyclebin/${encodeURIComponent(id)}/restore`), 'POST', { start }, key);
+    }
+    purgeRecycledVm(node: string, id: string, deleteStorage: boolean, key: string) {
+        return this.enqueue(apiPath(node, `/recyclebin/${encodeURIComponent(id)}?deleteStorage=${deleteStorage ? 'true' : 'false'}`), 'DELETE', undefined, key);
+    }
+    convertToTemplate(node: string, name: string, expectedUuid: string, key: string) {
+        return this.enqueue(vmPath(node, name, '/template'), 'POST', { expectedUuid }, key);
+    }
+    cloneVm(node: string, name: string, body: CloneVmRequest, key: string) {
+        return this.enqueue(vmPath(node, name, '/clone'), 'POST', body, key);
+    }
+    hardwareOptions(node: string, name: string, expectedUuid: string, signal?: AbortSignal) {
+        return this.get<VmHardwareOptions>(vmPath(node, name, `/hardware?expectedUuid=${encodeURIComponent(expectedUuid)}`), signal);
+    }
+    async updateHardwareOptions(node: string, name: string, body: UpdateVmHardwareOptionsRequest): Promise<VmHardwareOptions> {
+        return (await this.request<VmHardwareOptions>(vmPath(node, name, '/hardware'), 'PUT', body)).data;
+    }
+    async updateCloudInit(node: string, name: string, body: { expectedUuid: string; cloudInit: CloneVmRequest['cloudInit'] }): Promise<{ name: string; uuid: string; userName: string; ipv4Address: string; networkSha256: string }> {
+        return (await this.request<{ name: string; uuid: string; userName: string; ipv4Address: string; networkSha256: string }>(vmPath(node, name, '/cloudinit'), 'PUT', body)).data;
+    }
     bridges(node: string, signal?: AbortSignal) { return this.get<Bridge[]>(apiPath(node, '/networks/bridges'), signal); }
     createBridge(node: string, request: { name: string; type: BridgeType; ports: string[] }, key: string) { return this.enqueue(apiPath(node, '/networks/bridges'), 'POST', request, key); }
     deleteBridge(node: string, bridge: Bridge, key: string) { return this.enqueue(apiPath(node, `/networks/bridges/${encodeURIComponent(bridge.name)}?type=${encodeURIComponent(bridge.type)}`), 'DELETE', undefined, key); }

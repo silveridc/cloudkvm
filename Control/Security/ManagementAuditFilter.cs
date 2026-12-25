@@ -88,6 +88,16 @@ public sealed class ManagementAuditFilter(AuditWriter auditWriter, ILogger<Manag
             return "vm.disk.resize";
         }
 
+        if (HttpMethods.IsPut(request.Method) && path.EndsWith("/policy", StringComparison.OrdinalIgnoreCase))
+        {
+            return "vm.policy.update";
+        }
+
+        if (HttpMethods.IsPut(request.Method) && path.EndsWith("/limits", StringComparison.OrdinalIgnoreCase))
+        {
+            return "vm.limits.update";
+        }
+
         return HttpMethods.IsPost(request.Method) && path.EndsWith("/consoles", StringComparison.OrdinalIgnoreCase) ? "vm.console" : null;
     }
 
@@ -121,6 +131,13 @@ public sealed class ManagementAuditFilter(AuditWriter auditWriter, ILogger<Manag
             }
 
             return liveRequested && !config.LiveApplied ? "partial" : "succeeded";
+        }
+
+        if (executed.Result is JsonResult { Value: Response<VmResourceLimitsUpdateResponse> limitsEnvelope } && limitsEnvelope.Data is { } limits)
+        {
+            bool liveRequested = executing.ActionArguments.Values.OfType<VmResourceLimitsUpdateRequest>().Any(request => request.ApplyLive);
+            changes = JsonSerializer.Serialize(new ConfigUpdateAuditPayload(limits.PersistentApplied, limits.LiveApplied, liveRequested), OperationAuditMetadata.Json);
+            return !limits.PersistentApplied ? "failed" : liveRequested && !limits.LiveApplied ? "partial" : "succeeded";
         }
 
         return "succeeded";

@@ -6,6 +6,7 @@ import type { AdminActor } from '../resource-types';
 import type { ImageRegistration, ImageReplica, ImageUpload, ImageVersion } from '../management-api';
 import { abortUpload, cancelUpload, getImageDirectory, getReplicas, getUpload, getVersions, reconcileUpload, registerImagePath, setVersionEnabled } from '../management-api';
 import { ActionDialog, EmptyPanel, ErrorNotice, Field, LoadingPanel, RefreshButton, SectionHeading } from '../components';
+import { CopyValue } from '../CopyValue';
 import { formatBytes, formatDate } from '../format';
 import { useIntentKey, useResource } from '../hooks';
 import { Banner, Button, Input, Radio, Select, SideSheet, Table, Tag } from '../semi';
@@ -42,12 +43,12 @@ export default function ImagesPage({ api, node, canManage, actor }: { api: ApiCl
         finally { setLookingUp(false); }
     }
     const columns: ColumnProps<ImageVersion>[] = [
-        { title: '不可变版本', width: 220, render: (_, version) => <button className="resource-link" onClick={() => setSelected(version)}>{version.name}<small className="mono">{version.versionId}</small></button> },
+        { title: '不可变版本', width: 240, render: (_, version) => <CopyValue value={version.versionId} label="镜像版本 ID" display={<button className="resource-link" onClick={() => setSelected(version)}>{version.name}<small className="mono">{version.versionId}</small></button>} /> },
         { title: '系统 / 架构', width: 140, render: (_, version) => `${version.osFamily} / ${version.architecture}` },
         { title: '状态', width: 170, render: (_, version) => <><Phase status={version.status} /> <span>{version.enabled ? '启用' : '停用'}</span></> },
         { title: '物理 / 虚拟容量', width: 170, render: (_, version) => `${formatBytes(version.sizeBytes)} / ${formatBytes(version.virtualSizeBytes)}` },
-        { title: 'SHA-256', width: 180, render: (_, version) => <span className="mono" title={version.sha256}>{version.sha256.slice(0, 16)}…</span> },
-        { title: '操作', width: 200, render: (_, version) => <div className="table-actions"><Button theme="borderless" onClick={() => setSelected(version)}>节点副本</Button>{canManage && <Button theme="borderless" disabled={busy} onClick={() => { void toggle(version); }}>{version.enabled ? '停用' : '启用'}</Button>}</div> },
+        { title: 'SHA-256', width: 200, render: (_, version) => <span className="mono" title={version.sha256}><CopyValue value={version.sha256} label="镜像 SHA-256" display={`${version.sha256.slice(0, 16)}…`} /></span> },
+        { title: '操作', width: 200, render: (_, version) => <div className="table-actions copy-value-actions"><Button size="small" theme="borderless" onClick={() => setSelected(version)}>节点副本</Button>{canManage && <Button size="small" theme="borderless" disabled={busy} onClick={() => { void toggle(version); }}>{version.enabled ? '停用' : '启用'}</Button>}</div> },
     ];
     return <div className="page-stack">
         <SectionHeading title="镜像版本与节点副本" description="查看镜像版本及各节点的验证状态。只有已启用且在目标节点有 Ready 副本的版本可用于新建虚拟机。">
@@ -63,7 +64,7 @@ export default function ImagesPage({ api, node, canManage, actor }: { api: ApiCl
             </div>
             {versions.loading && !versions.data ? <LoadingPanel /> : <Table<ImageVersion> rowKey="versionId" columns={columns}
                 dataSource={(versions.data || []).filter(version => `${version.name} ${version.versionId} ${version.sha256}`.toLowerCase().includes(search.toLowerCase()))}
-                pagination={{ pageSize: 10 }} scroll={{ x: 1080 }} empty={<EmptyPanel title="没有匹配的镜像版本" description="请检查搜索条件或联系管理员登记镜像。" />} />}
+                pagination={{ pageSize: 10 }} scroll={{ x: 1120 }} empty={<EmptyPanel title="没有匹配的镜像版本" description="请检查搜索条件或联系管理员登记镜像。" />} />}
         </section>
         <SideSheet visible={Boolean(selected)} title={selected?.name || '节点副本'} width="min(900px, 100vw)" onCancel={() => setSelected(undefined)} motion={false}>{selected && <ReplicaDetails key={selected.versionId} api={api} version={selected} />}</SideSheet>
         {(canRegister || hasPermission(actor, 'images.upload')) && <section className="panel panel-body image-lookup">
@@ -104,11 +105,11 @@ function UploadStatus({ api, initial }: { api: ApiClient; initial: ImageUpload }
         <ErrorNotice message={error || polled.error} />
         <div><Phase status={current.status} /></div>
         <dl className="operation-details">
-            <dt>登记 ID</dt><dd className="mono">{current.uploadId}</dd>
-            <dt>尝试 ID</dt><dd className="mono">{current.attemptId}</dd>
-            <dt>版本 ID</dt><dd className="mono">{current.versionId}</dd>
-            <dt>节点 / 代理</dt><dd>{current.node} / {current.agentId}</dd>
-            <dt>SHA-256</dt><dd className="mono">{current.sha256}</dd>
+            <dt>登记 ID</dt><dd className="mono"><CopyValue value={current.uploadId} label="登记 ID" /></dd>
+            <dt>尝试 ID</dt><dd className="mono"><CopyValue value={current.attemptId} label="尝试 ID" /></dd>
+            <dt>版本 ID</dt><dd className="mono"><CopyValue value={current.versionId} label="镜像版本 ID" /></dd>
+            <dt>节点 / 代理</dt><dd><CopyValue value={current.node} label="节点技术名" /> / <CopyValue value={current.agentId} label="代理 ID" /></dd>
+            <dt>SHA-256</dt><dd className="mono"><CopyValue value={current.sha256} label="镜像 SHA-256" /></dd>
             <dt>物理 / 虚拟容量</dt><dd>{formatBytes(current.sizeBytes)} / {formatBytes(current.virtualSizeBytes)}</dd>
             <dt>revision</dt><dd>{current.revision}</dd>
         </dl>
@@ -124,7 +125,24 @@ function UploadStatus({ api, initial }: { api: ApiClient; initial: ImageUpload }
 function ReplicaDetails({ api, version }: { api: ApiClient; version: ImageVersion }) {
     const load = useCallback((signal: AbortSignal) => getReplicas(api, version.versionId, signal), [api, version.versionId]);
     const replicas = useResource(load, 5000);
-    return <div className="page-stack"><dl className="detail-grid"><div><dt>版本 ID</dt><dd className="mono">{version.versionId}</dd></div><div><dt>SHA-256</dt><dd className="mono" style={{ overflowWrap: 'anywhere' }}>{version.sha256}</dd></div><div><dt>受控文件名</dt><dd>{version.fileName}</dd></div><div><dt>更新时间</dt><dd>{formatDate(version.updatedAt)}</dd></div></dl><RefreshButton loading={replicas.loading} onClick={replicas.refresh} /><ErrorNotice message={replicas.error} /><Table<ImageReplica> rowKey="nodeId" dataSource={replicas.data || []} pagination={false} scroll={{ x: 960 }} columns={[{ title: '节点', dataIndex: 'node' }, { title: '副本文件名', dataIndex: 'fileName' }, { title: '代理身份', render: (_, replica) => <span className="mono">{replica.agentId}</span> }, { title: '状态', render: (_, replica) => <Phase status={replica.status} /> }, { title: '验证版本', dataIndex: 'validationVersion' }, { title: '观测时间', render: (_, replica) => formatDate(replica.observedAt) }]} /></div>;
+    return <div className="page-stack">
+        <dl className="detail-grid">
+            <div><dt>版本 ID</dt><dd className="mono"><CopyValue value={version.versionId} label="镜像版本 ID" /></dd></div>
+            <div><dt>SHA-256</dt><dd className="mono"><CopyValue value={version.sha256} label="镜像 SHA-256" /></dd></div>
+            <div><dt>受控文件名</dt><dd>{version.fileName}</dd></div>
+            <div><dt>更新时间</dt><dd>{formatDate(version.updatedAt)}</dd></div>
+        </dl>
+        <div className="detail-heading"><h3>节点副本</h3><RefreshButton loading={replicas.loading} onClick={replicas.refresh} /></div>
+        <ErrorNotice message={replicas.error} />
+        <Table<ImageReplica> rowKey="nodeId" dataSource={replicas.data || []} pagination={false} scroll={{ x: 960 }} columns={[
+            { title: '节点', dataIndex: 'node', render: (_, replica) => <CopyValue value={replica.node} label="节点技术名" /> },
+            { title: '副本文件名', dataIndex: 'fileName' },
+            { title: '代理身份', render: (_, replica) => <span className="mono"><CopyValue value={replica.agentId} label="代理 ID" /></span> },
+            { title: '状态', render: (_, replica) => <Phase status={replica.status} /> },
+            { title: '验证版本', dataIndex: 'validationVersion' },
+            { title: '观测时间', render: (_, replica) => formatDate(replica.observedAt) },
+        ]} />
+    </div>;
 }
 function pathError(path: string, root: string) {
     if (path.startsWith('/') && !path.startsWith(root)) return `路径超出镜像根目录。请使用 ${root} 下的文件。`;

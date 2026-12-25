@@ -7,9 +7,19 @@ public sealed class VncConsoleCleanupService(IVncConsoleService vncConsoleServic
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using PeriodicTimer timer = new(TimeSpan.FromSeconds(30));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        try
         {
-            await vncConsoleService.CleanupExpiredSessionsAsync(stoppingToken);
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                await vncConsoleService.CleanupExpiredSessionsAsync(stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            await vncConsoleService.CleanupExpiredSessionsAsync(CancellationToken.None);
         }
     }
 }

@@ -6,6 +6,16 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
 import { preview } from 'vite';
+import { verifyRememberedLogin } from './verify-login.mjs';
+import { verifyMaintenance } from './verify-maintenance.mjs';
+import { verifyResourceLifecycle } from './verify-resource.mjs';
+import { verifyWorkspaceUx } from './verify-workspace.mjs';
+import { verifyMaintenanceForms } from './test-maintenance-forms.mjs';
+import { verifyVmDetails as verifyVmDetailsRegressions } from './verify-vm-details.mjs';
+import { verifyVmTaskWorkflows } from './test-vm-task-workflows.mjs';
+import { verifyDesignSystem } from './test-design-system.mjs';
+import { verifyManagementUx } from './verify-management-ux.mjs';
+import { verifyVmCreateUx } from './verify-vm-create-ux.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const evidence = path.join(root, 'test-results', 'browser');
@@ -51,7 +61,8 @@ const roles = ['administrator', 'operator', 'reader'].map((name, index) => ({ id
 const powerOnly = { ...reader, id: 'b'.repeat(32), userName: 'power', displayName: 'Power only', role: `custom:${'b'.repeat(32)}`, permissions: ['vm.power'] };
 const consoleOnly = { ...powerOnly, userName: 'console', permissions: ['vm.console'] };
 const auditOnly = { ...powerOnly, userName: 'audit', allNodes: true, permissions: ['audit.read'] };
-const actors = { 'fixture-session': admin, 'reader-session': reader, 'operator-session': operator, 'power-session': powerOnly, 'console-session': consoleOnly, 'audit-session': auditOnly };
+const vmOnlyReader = { ...reader, userName: 'vmreader', permissions: ['nodes.read', 'vm.read'] };
+const actors = { 'fixture-session': admin, 'reader-session': reader, 'operator-session': operator, 'power-session': powerOnly, 'console-session': consoleOnly, 'audit-session': auditOnly, 'vmreader-session': vmOnlyReader };
 const metadata = { revision: 1, createdAt: stamp, updatedAt: stamp };
 const regions = [{ ...metadata, id: '4'.repeat(32), name: '华东区域', description: '生产基础设施' }];
 const nodeGroups = [{ ...metadata, id: '5'.repeat(32), regionId: regions[0].id, name: '计算节点组', description: '通用计算' }];
@@ -151,12 +162,129 @@ async function loginAs(userName, remember = false) {
 async function saveConfiguration() {
     await page.getByRole('button', { name: '保存配置', exact: true }).click();
     await page.getByRole('button', { name: '确认保存', exact: true }).click();
+    await expect(page.getByRole('button', { name: '确认保存', exact: true })).toHaveCount(0);
 }
 
 const button = name => page.getByRole('button', { name, exact: true });
 async function backToVmList() {
     await button('返回虚拟机列表').click();
     await expect(page.getByLabel('搜索虚拟机')).toBeVisible();
+}
+
+const vmTab = name => page.locator('.vm-detail-tabs').getByRole('tab', { name, exact: true });
+async function selectVmTab(name) {
+    await vmTab(name).click();
+    await expect(vmTab(name)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible();
+}
+
+// Stub only this page's Clipboard API; never read or write the operator's real clipboard.
+async function verifyCopyValue(trigger, value, label, { fallback = false, rowNavigation = false } = {}) {
+    const originalUrl = page.url();
+    const mutationsBefore = requests.filter(item => item.method !== 'GET').length;
+    await page.evaluate(() => {
+        const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard');
+        const state = { writes: [], mode: 'success', bubbled: [], resolve: null };
+        const clipboard = { writeText: async value => {
+            state.writes.push(value);
+            if (state.mode === 'reject') throw new window.DOMException('Fixture clipboard refusal', 'NotAllowedError');
+            if (state.mode === 'pending') await new Promise(resolve => { state.resolve = resolve; });
+        } };
+        Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: clipboard });
+        const observeRowNavigation = event => {
+            if (event.target.closest?.('.copy-value') && event.target.closest('tr') &&
+                (!event.type.startsWith('key') || event.key === 'Enter' || event.key === ' ')) {
+                state.bubbled.push(event.type + ':' + (event.key || ''));
+            }
+        };
+        const events = ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'keydown', 'keyup'];
+        for (const event of events) document.addEventListener(event, observeRowNavigation);
+        window.__kvmCopyFixture = { state, restore: () => {
+            state.resolve?.();
+            for (const event of events) document.removeEventListener(event, observeRowNavigation);
+            if (descriptor) Object.defineProperty(window.navigator, 'clipboard', descriptor);
+            else delete window.navigator.clipboard;
+            delete window.__kvmCopyFixture;
+        } };
+    });
+    const writes = () => page.evaluate(() => window.__kvmCopyFixture.state.writes);
+    try {
+        await trigger.click();
+        await expect.poll(writes).toEqual([value]);
+        await expect(page.getByText(`${label}已复制`, { exact: true }).last()).toBeVisible();
+        if (rowNavigation) {
+            // The display's navigation button and its copy button must be separate tab stops.
+            await trigger.locator('..').locator('button.resource-link').focus();
+            await page.keyboard.press('Tab');
+            await expect(trigger).toBeFocused();
+        } else await trigger.focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(writes).toEqual([value, value]);
+        await page.keyboard.press('Space');
+        await expect.poll(writes).toEqual([value, value, value]);
+        await trigger.dispatchEvent('dblclick');
+        check(true, `${label}: click, Enter and Space copy the complete raw value rather than the display text`);
+
+        if (fallback) {
+            await page.evaluate(() => { window.__kvmCopyFixture.state.mode = 'pending'; });
+            await trigger.focus();
+            await page.keyboard.press('Enter');
+            await expect(trigger).toHaveAttribute('aria-busy', 'true');
+            await expect(trigger).toHaveAttribute('aria-disabled', 'true');
+            await expect(trigger).toBeFocused();
+            await page.keyboard.press('Space');
+            await trigger.dispatchEvent('click');
+            assert.equal((await writes()).length, 4);
+            await page.evaluate(() => { window.__kvmCopyFixture.state.resolve(); });
+            await expect(trigger).toHaveAttribute('aria-busy', 'false');
+            await expect(trigger).toBeFocused();
+            check(true, 'An in-flight clipboard request keeps keyboard focus and suppresses repeated copy activations');
+
+            await page.evaluate(() => { window.__kvmCopyFixture.state.mode = 'reject'; });
+            await page.keyboard.press('Space');
+            const dialog = page.getByRole('dialog', { name: `手动复制${label}`, exact: true });
+            const manual = dialog.getByRole('textbox', { name: `${label}完整值`, exact: true });
+            await expect(dialog).toBeVisible();
+            await expect(dialog).toContainText('复制失败。');
+            await expect(manual).toHaveValue(value);
+            await expect(manual).toHaveAttribute('readonly', '');
+            await expect(manual).toBeFocused();
+            check(await manual.evaluate(element => element.selectionStart === 0 && element.selectionEnd === element.value.length &&
+                document.getElementById(element.getAttribute('aria-describedby'))?.textContent.includes('Ctrl+C')),
+            'Clipboard refusal opens a labelled, read-only, fully selected manual value with accessible copying instructions');
+            for (let i = 0; i < 5; i++) {
+                await page.keyboard.press('Tab');
+                check(await dialog.evaluate(element => element.contains(document.activeElement)), 'Manual-copy keyboard focus stays inside its dialog');
+            }
+            await page.keyboard.press('Escape');
+            await expect(dialog).toHaveCount(0);
+            await expect(trigger).toBeFocused();
+            await page.keyboard.press('Enter');
+            await expect(manual).toBeFocused();
+            await dialog.locator('.semi-modal-footer').getByRole('button', { name: '关闭', exact: true }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(trigger).toBeFocused();
+
+            const beforeUnavailable = (await writes()).length;
+            await page.evaluate(() => { Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: undefined }); });
+            await page.keyboard.press('Enter');
+            await expect(dialog).toContainText('当前浏览器未开放剪贴板');
+            await expect(manual).toHaveValue(value);
+            await expect(manual).toBeFocused();
+            assert.equal((await writes()).length, beforeUnavailable);
+            await page.setViewportSize({ width: 390, height: 844 });
+            check(await dialog.evaluate(element => { const box = element.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth + 1 && element.scrollWidth <= element.clientWidth + 1; }), 'Manual copying also works without Clipboard API and fits a 390px viewport');
+            await page.keyboard.press('Escape');
+            await expect(dialog).toHaveCount(0);
+            await expect(trigger).toBeFocused();
+            await page.setViewportSize({ width: 1440, height: 1000 });
+            check(true, 'Escape and explicit Close both return focus to the original copy button');
+        }
+        check(page.url() === originalUrl && requests.filter(item => item.method !== 'GET').length === mutationsBefore, `${label}: copying never navigates or submits a business mutation`);
+        check((await page.evaluate(() => window.__kvmCopyFixture.state.bubbled)).length === 0, `${label}: copy pointer, click, double-click and activation keys do not bubble to row navigation`);
+    } finally {
+        await page.evaluate(() => window.__kvmCopyFixture?.restore());
+    }
 }
 
 async function verifyImageRegistration() {
@@ -223,18 +351,61 @@ async function verifyImageRegistration() {
     await closeSheet();
 }
 
-async function verifyVmDetails() {
+async function verifyVmDetails(requestStart) {
     await expect(page.locator('.vm-details h1')).toContainText('虚拟机详情');
+    await expect(page.getByRole('region', { name: '虚拟机摘要' })).toContainText(vm.primaryIp);
+    check(true, 'The VM summary retains the identity-bound list IP when the host detail response has no IPAM enrichment');
     await expect(page.locator('.vm-list, .semi-sidesheet-inner')).toHaveCount(0);
+    const tabList = page.locator('.vm-detail-tabs').getByRole('tablist');
+    const overview = vmTab('概览与配置');
+    const networkTab = vmTab('网络对照');
+    const historyTab = vmTab('历史监控');
+    const operationsTab = vmTab('关联操作');
+    const networkReads = () => requests.slice(requestStart).filter(item => item.path.endsWith('/vms/web-01/network'));
+    const historyReads = () => requests.slice(requestStart).filter(item => item.path.endsWith('/vms/web-01/metrics/history'));
+    const operationReads = () => requests.slice(requestStart).filter(item => item.path.endsWith('/operations/page') && new URLSearchParams(item.query).get('target') === 'node-a/web-01');
+    const maintenanceReads = () => requests.slice(requestStart).filter(item => ['/vms/web-01/policy', '/vms/web-01/limits'].some(suffix => item.path.endsWith(suffix)));
+    await expect(tabList.getByRole('tab')).toHaveText(['概览与配置', '网络对照', '历史监控', '运维策略与限速', '生命周期', '关联操作']);
+    await expect(overview).toHaveAttribute('aria-selected', 'true');
+    await expect(overview).toHaveAttribute('tabindex', '0');
+    await expect(page.locator('#edit-vm-cpu')).toBeVisible();
+    const originalCpu = await page.locator('#edit-vm-cpu').inputValue();
+    const draftCpu = String(Number(originalCpu) + 1);
+    await page.locator('#edit-vm-cpu').fill(draftCpu);
+    await button('编辑展示信息').click();
+    await page.locator('#vm-notes').fill('跨标签保留的未提交草稿');
+    const draftMutations = requests.filter(item => item.method !== 'GET').length;
+    await expect(page.locator('#网络对照, #历史监控, .vm-operations, [aria-label="VM 运维策略"], [aria-label="VM 资源限速"]')).toHaveCount(0);
+    await overview.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(networkTab).toBeFocused();
+    await expect(overview).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('End');
+    await expect(operationsTab).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(overview).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(operationsTab).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(overview).toBeFocused();
+    check(networkReads().length === 0 && historyReads().length === 0 && operationReads().length === 0, 'The default VM tab and arrow/Home/End focus navigation mount no unvisited network, history or operation content and issue no corresponding RPCs');
+    check(maintenanceReads().length === 0, 'The default tab and focus navigation do not preload unvisited policy or resource limits');
     await button('电源').click();
     await expect(page.locator('#power-action')).toBeVisible();
     await button('取消').click();
-    await button('网络对照').click();
+    await overview.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(networkTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name: '网络对照', exact: true })).toBeVisible();
     const comparison = page.getByRole('region', { name: '网络对照' });
     await expect(comparison).toContainText('MAC、IP 与前缀匹配');
     for (const value of ['IPAM 地址池', network.bridge, network.gateway, network.dnsServers[0], 'eth0', network.address]) {
         await expect(comparison).toContainText(value);
     }
+    check(networkReads().length > 0 && historyReads().length === 0 && operationReads().length === 0, 'Enter activates only the focused network tab; history and related operations stay lazy');
+    await verifyCopyValue(comparison.getByRole('button', { name: '复制上报地址', exact: true }), network.interfaces[0].addresses.join('\n'), '上报地址');
+    await verifyCopyValue(comparison.getByRole('button', { name: '复制MAC 地址', exact: true }), network.mac, 'MAC 地址');
     network.interfaces[0].addresses = [vm.primaryIp + '/16'];
     await button('刷新网络对照').click();
     await expect(comparison).toContainText('IP 匹配，前缀不同');
@@ -242,11 +413,26 @@ async function verifyVmDetails() {
     await button('刷新网络对照').click();
     await expect(comparison).toContainText('MAC、IP 与前缀匹配');
     check(requests.some(item => item.path.endsWith('/vms/web-01/network') && item.query === '?uuid=' + vm.uuid), 'Standalone VM network comparison distinguishes matching and mismatched prefixes for a UUID-bound guest interface');
+    await selectVmTab('关联操作');
     await page.locator('.vm-operations').getByRole('button', { name: '查看', exact: true }).click();
     await expect(page.getByRole('link', { name: '打开选中操作详情' })).toHaveAttribute('href', '#/operations/op-create?node=node-a');
     check(requests.some(item => item.path.endsWith('/operations/page') && new URLSearchParams(item.query).get('target') === 'node-a/web-01'), 'Related VM operations use the exact technical target and link to the node-scoped log');
+    check(historyReads().length === 0, 'Visiting related operations does not prefetch unvisited VM history');
 
-    await button('历史监控').click();
+    await operationsTab.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(vmTab('生命周期')).toBeFocused();
+    await expect(operationsTab).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowLeft');
+    await expect(vmTab('运维策略与限速')).toBeFocused();
+    await expect(operationsTab).toHaveAttribute('aria-selected', 'true');
+    check(maintenanceReads().length === 0, 'Focusing the maintenance tab from related operations keeps it lazy');
+    await page.keyboard.press('ArrowLeft');
+    await expect(historyTab).toBeFocused();
+    await expect(operationsTab).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Space');
+    await expect(historyTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name: '历史监控', exact: true })).toBeVisible();
     const charts = page.locator('.vm-plot .metric-chart svg');
     const first = page.locator('.vm-plot').first();
     const chart = first.locator('.metric-chart');
@@ -262,8 +448,19 @@ async function verifyVmDetails() {
     await page.mouse.wheel(0, -480);
     await expect(range).not.toHaveText('显示范围 0–100%');
     const zoom = await range.innerText();
+    await selectVmTab('概览与配置');
+    await expect(page.locator('#edit-vm-cpu')).toHaveValue(draftCpu);
+    await expect(page.locator('#vm-notes')).toHaveValue('跨标签保留的未提交草稿');
+    await expect(page.locator('#edit-vm-cpu')).toBeVisible();
+    check(requests.filter(item => item.method !== 'GET').length === draftMutations, 'Switching detail tabs preserves unsaved configuration and metadata drafts without submitting mutations');
+    await selectVmTab('历史监控');
+    await expect(range).toHaveText(zoom);
+    check(true, 'Space activates history and revisiting the retained history pane preserves ECharts zoom');
+    await chart.scrollIntoViewIfNeeded();
+    const retainedBounds = await chart.boundingBox();
+    await page.mouse.move(retainedBounds.x + retainedBounds.width * .53, retainedBounds.y + 90);
     await page.mouse.down();
-    await page.mouse.move(bounds.x + bounds.width * .69, bounds.y + 90, { steps: 8 });
+    await page.mouse.move(retainedBounds.x + retainedBounds.width * .69, retainedBounds.y + 90, { steps: 8 });
     await page.mouse.up();
     await expect(range).not.toHaveText(zoom);
     await chart.dblclick({ position: { x: 160, y: 60 } });
@@ -283,6 +480,10 @@ async function verifyVmDetails() {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await button('1h').click();
     await expect(charts).toHaveCount(5);
+    await selectVmTab('概览与配置');
+    await page.locator('#edit-vm-cpu').fill(originalCpu);
+    await button('丢弃草稿并重载').click();
+    await expect(button('编辑展示信息')).toBeVisible();
 }
 
 async function verifyOperationLog() {
@@ -361,6 +562,15 @@ async function verifyPending() {
 
 try {
     browser = await chromium.launch();
+    observations.push(...await verifyResourceLifecycle(browser));
+    observations.push(...await verifyDesignSystem(browser, evidence));
+    observations.push(...await verifyManagementUx(browser, evidence));
+    observations.push(...(await verifyVmCreateUx(browser, evidence)).observations);
+    observations.push(...await verifyMaintenanceForms(browser, evidence));
+    observations.push(...await verifyVmDetailsRegressions(browser, origin, evidence));
+    observations.push(...await verifyVmTaskWorkflows(browser, evidence));
+    observations.push(...await verifyRememberedLogin(browser, origin, evidence));
+    observations.push(...await verifyMaintenance(browser, origin, evidence));
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1000 } });
     // Block every non-UI/non-fixture destination, including popup pages. No live host operations.
     await context.route('**/*', async route => {
@@ -391,7 +601,7 @@ try {
         requests.push({ method: request.method(), path: url.pathname, query: url.search, body, key: headers['idempotency-key'], actor: actor?.role });
         const fail = (message, status = 409, data = null) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ status: 411001, message, data, time: 0 }) });
         if (url.pathname === '/api/v1/admin/auth/login') {
-            const loginToken = { admin: 'fixture-session', reader: 'reader-session', operator: 'operator-session', power: 'power-session', console: 'console-session', audit: 'audit-session' }[body.userName] || '';
+            const loginToken = { admin: 'fixture-session', reader: 'reader-session', operator: 'operator-session', power: 'power-session', console: 'console-session', audit: 'audit-session', vmreader: 'vmreader-session' }[body.userName] || '';
             if (!loginToken || body.password !== 'fixture-passphrase') return fail('认证失败', 401);
             return route.fulfill({ contentType: 'application/json', body: encode({ token: loginToken, actor: actors[loginToken], expiresAt: '2026-11-18T00:00:00Z' }) });
         }
@@ -411,7 +621,7 @@ try {
             else data = roles;
         } else if (url.pathname === '/api/v1/admin/access/permissions') data = { actor, roles, permissions: actor.permissions, catalog: admin.permissions.map(name => ({ name, displayName: name, description: 'Fixture permission', scope: name === 'audit.read' ? 'global' : 'node' })) };
         else if (url.pathname === '/api/v1/admin/images/directory' && request.method() === 'GET') {
-            if (url.searchParams.get('node') !== 'node-a') return fail('未选择登记节点');
+            if (!managedNodes.some(item => item.name === url.searchParams.get('node'))) return fail('未选择登记节点');
             data = { directory: imageDirectory };
         } else if (url.pathname === '/api/v1/admin/images/pathregistrations' && request.method() === 'POST') {
             if (++registrationAttempts === 1) return route.abort('failed');
@@ -627,7 +837,7 @@ try {
                 data = { ...accepted, id: 'op-create', type: 'vm.create' };
             } else data = adopted ? [vm, externalVm] : [vm];
         }
-        else if (url.pathname.endsWith('/vms/web-01')) data = vm;
+        else if (url.pathname.endsWith('/vms/web-01')) data = { ...vm, primaryIp: null };
         else if (url.pathname.endsWith('/networks/bridges')) {
             if (request.method() === 'GET') data = [];
             else {
@@ -652,7 +862,7 @@ try {
                 else data = [{ ...bookmark, id: 'oldest', createdAt: '2026-11-15T12:29:00Z' }];
             }
         } else if (/\/clusters\/node-[ab]$/i.test(url.pathname)) {
-            data = { node: 'node-a', hostName: 'fixture-host', libvirtUri: 'qemu:///system', hypervisorType: 'QEMU', hypervisorVersion: '8.2', metrics: { virtualMachineDirectory: '/vms' } };
+            data = { node: 'node-a', hostName: 'fixture-host', libvirtUri: 'qemu:///system', hypervisorType: 'QEMU', hypervisorVersion: 'Compiled against library: libvirt 11.10.0\nUsing library: libvirt 11.10.0\nUsing API: QEMU 11.10.0\nRunning hypervisor: QEMU 10.1.0', metrics: { virtualMachineDirectory: '/vms' } };
         } else {
             unexpected.push(`${request.method()} ${url.pathname}`);
             return route.abort();
@@ -676,6 +886,7 @@ try {
     await page.locator('.login-card button[type="submit"]').click();
     await page.getByRole('heading', { name: '基础设施概览', exact: true }).waitFor();
     await page.getByText('fixture-host', { exact: true }).waitFor();
+    observations.push(...await verifyWorkspaceUx(page, evidence));
     check(await page.getByText('不可用', { exact: true }).count() >= 2, 'Missing node metrics remain unavailable');
     const vmStats = page.locator('.stat-tile').filter({ hasText: '受管虚拟机' });
     await expect(vmStats.locator('.stat-value')).toHaveText('5台');
@@ -750,6 +961,7 @@ try {
     await page.getByRole('button', { name: '确认删除', exact: true }).click();
     await page.getByRole('button', { name: '删除节点组 临时节点组', exact: true }).waitFor({ state: 'hidden' });
     await navigate('节点');
+    await verifyCopyValue(page.getByRole('row').filter({ hasText: '主计算节点' }).getByRole('button', { name: '复制节点技术名', exact: true }), 'node-a', '节点技术名', { rowNavigation: true });
     await page.getByRole('row').filter({ hasText: '主计算节点' }).getByRole('button', { name: /编辑$/ }).click();
     check(await page.locator('#managed-node-token').inputValue() === '', 'Editing a node never reveals its configured RPC token');
     await page.getByLabel('显示名称', { exact: true }).fill('主计算节点已更新');
@@ -763,6 +975,7 @@ try {
     await screenshot('nodes');
     await navigate('镜像');
     await page.getByRole('heading', { name: '镜像版本与节点副本', exact: true }).waitFor();
+    await verifyCopyValue(button('复制镜像 SHA-256'), 'a'.repeat(64), '镜像 SHA-256');
     await page.getByRole('button', { name: '节点副本', exact: true }).click();
     await page.getByText('77777777-7777-4777-8777-777777777777', { exact: true }).waitFor();
     check(await page.getByText('Ready（已发布）', { exact: true }).count() >= 1, 'Image page separates immutable versions and verified Ready node replicas');
@@ -988,6 +1201,8 @@ try {
     await closeSheet();
     await navigate('虚拟机');
     const fullyAdoptedRow = page.getByRole('row').filter({ hasText: 'legacy-01' });
+    await expect(fullyAdoptedRow.getByRole('button', { name: '复制主 IP', exact: true })).toHaveCount(0);
+    check(true, 'An unavailable primary IP renders its placeholder without an empty-value copy action');
     await fullyAdoptedRow.getByText('完全接管', { exact: true }).waitFor();
     check(await fullyAdoptedRow.getByRole('button', { name: '删除 legacy-01', exact: true }).count() === 1 && await fullyAdoptedRow.getByRole('button', { name: /VNC/ }).count() === 1 && await fullyAdoptedRow.getByRole('button', { name: /电源$/ }).count() === 1 && await fullyAdoptedRow.getByRole('button', { name: '升级为完全接管', exact: true }).count() === 0, 'Full-adopted VM displays its badge and restores delete, VNC and power actions');
     await page.locator('button.resource-link').filter({ hasText: 'legacy-01' }).click();
@@ -1034,17 +1249,21 @@ try {
     check(await fullPopup.evaluate(() => window.opener === null && sessionStorage.getItem('kvmcontrol.tab-token') === null) && requests.findLast(request => request.path.endsWith('/consoles')).path.endsWith('/vms/legacy-01/consoles'), 'Full adoption restores VNC through the existing isolated popup flow');
     await fullPopup.close();
     await backToVmList();
+    const recycleLabel = '移入回收站（推荐，保留磁盘与 IP 绑定以便恢复）';
     await fullyAdoptedRow.getByRole('button', { name: '删除 legacy-01', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: recycleLabel, exact: true })).toBeChecked();
+    await page.getByText(recycleLabel, { exact: true }).click();
     await expect(page.getByRole('checkbox', { name: '删除接管清单中精确记录的文件（永久删除）', exact: true })).not.toBeChecked();
     await page.getByText(/仅删除接管清单中的文件；共享\/只读\/基础镜像保留/).waitFor();
     await page.getByText(/仅删除精确记录的文件，不递归删除目录/).waitFor();
-    check(true, 'Full-adopted deletion defaults to preserving storage and precisely warns about files, retained shared images and no recursive directory deletion');
+    check(true, 'Full-adopted deletion defaults to recycle bin, and switching to permanent delete preserves storage and warns precisely about files, retained shared images and no recursive directory deletion');
     await screenshot('adoption-full-delete');
     await page.getByRole('button', { name: '取消', exact: true }).click();
     check(!requests.some(request => request.method === 'DELETE' && request.path.endsWith('/vms/legacy-01')), 'Canceling full-adopted deletion submits no request');
     await fullyAdoptedRow.getByRole('button', { name: '删除 legacy-01', exact: true }).click();
+    await page.getByText(recycleLabel, { exact: true }).click();
     await page.locator('#delete-vm-confirm').fill('legacy-01');
-    await page.getByRole('button', { name: '确认删除', exact: true }).click();
+    await page.getByRole('button', { name: '确认永久删除', exact: true }).click();
     await page.getByText('执行结果', { exact: true }).waitFor();
     const fullDelete = requests.findLast(request => request.method === 'DELETE' && request.path.endsWith('/vms/legacy-01'));
     check(fullDelete.query === `?force=false&deleteStorage=false&expectedUuid=${externalVm.uuid}` && fullDelete.key, 'Full VM deletion binds the selected expectedUUID, preserves storage and retains idempotent async handling');
@@ -1054,6 +1273,8 @@ try {
     await fullyManagedRow.getByRole('button', { name: '删除 web-01', exact: true }).waitFor();
     check(await fullyManagedRow.getByRole('button', { name: /VNC/ }).count() === 1, 'Existing managed VMs without adoption fields retain delete and VNC');
     await fullyManagedRow.getByRole('button', { name: '删除 web-01', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: recycleLabel, exact: true })).toBeChecked();
+    await page.getByText(recycleLabel, { exact: true }).click();
     await expect(page.getByRole('checkbox', { name: '同时删除受管存储（永久删除磁盘数据）', exact: true })).toBeChecked();
     await page.getByRole('button', { name: '取消', exact: true }).click();
     check(true, 'Legacy provisioned VM deletion keeps its existing default to delete managed storage');
@@ -1095,16 +1316,24 @@ try {
     inventoryUnavailable = true;
     await page.getByRole('button', { name: /创建虚拟机$/ }).click();
     await page.getByText('节点代理不支持资源清单，请升级代理后重试。', { exact: true }).waitFor();
-    check(await page.locator('#vm-image').getAttribute('aria-disabled') === 'true' || await page.locator('#vm-image').evaluate(element => element.classList.contains('semi-select-disabled')), 'Unsupported inventory disables image selection without inventing availability');
+    await expect(page.locator('#vm-image')).not.toHaveClass(/semi-select-disabled/);
+    check(await page.locator('#vm-bridge').getAttribute('aria-disabled') === 'true' || await page.locator('#vm-bridge').evaluate(element => element.classList.contains('semi-select-disabled')), 'Unsupported inventory disables approved-bridge selection while the independently verified image catalog remains available');
+    const unavailableCreatePosts = createPosts().length;
+    await page.getByRole('dialog', { name: '创建虚拟机', exact: true }).getByRole('button', { name: '创建虚拟机', exact: true }).click();
+    await expect(page.getByText('节点资源清单尚不可用，请刷新确认后再创建。', { exact: true })).toBeVisible();
+    check(createPosts().length === unavailableCreatePosts, 'An unavailable inventory still blocks VM creation without sending a mutation');
     await page.getByRole('button', { name: '取消', exact: true }).click();
     inventoryUnavailable = false;
     await page.getByLabel('搜索虚拟机').fill(vm.primaryIp);
     await expect(fullyManagedRow).toContainText(vm.primaryIp);
     await expect(page.locator('button.resource-link')).toHaveCount(1);
+    await verifyCopyValue(fullyManagedRow.getByRole('button', { name: '复制虚拟机 UUID', exact: true }), vm.uuid, '虚拟机 UUID', { fallback: true, rowNavigation: true });
+    await verifyCopyValue(fullyManagedRow.getByRole('button', { name: '复制主 IP', exact: true }), vm.primaryIp, '主 IP');
+    const detailsRequestStart = requests.length;
     await page.locator('button.resource-link').filter({ hasText: 'web-01' }).click();
     await expect(page.getByRole('button', { name: '编辑展示信息', exact: true })).toBeVisible();
     check(page.url().includes(`/virtual-machines/${vm.uuid}?node=node-a&nodeId=${managedNodes[0].id}`), 'VM details use immutable UUID and node-directory deep links');
-    await verifyVmDetails();
+    await verifyVmDetails(detailsRequestStart);
     await page.getByRole('button', { name: '编辑展示信息', exact: true }).click();
     await page.locator('#vm-display-name').fill('展示别名');
     await page.locator('#vm-notes').fill('多行备注\n不修改宿主');
@@ -1226,8 +1455,12 @@ try {
     await page.reload();
     await expect(page.locator('.vm-details')).toContainText(vm.uuid);
     await page.getByRole('heading', { name: '系统磁盘', exact: true }).waitFor();
+    await expect(vmTab('关联操作')).toBeVisible();
+    await selectVmTab('网络对照');
     await expect(page.getByText('暂无客户机网卡数据，无法确认实际地址。')).toBeVisible();
+    await expect(page.getByRole('region', { name: '网络对照' }).getByRole('button', { name: /^复制/ })).toHaveCount(0);
     observations.push('A reader can reload the VM bookmark and see a clear unavailable state for withheld interface data');
+    await selectVmTab('概览与配置');
     check(await page.getByRole('button', { name: '保存配置', exact: true }).count() === 0 && await page.getByRole('button', { name: '打开 VNC 控制台', exact: true }).count() === 0 && await page.getByRole('button', { name: '扩容系统盘', exact: true }).count() === 0, 'Reader VM details omit configuration, disk and console mutations');
     await backToVmList();
     check(await page.getByRole('button', { name: /创建虚拟机$/ }).count() === 0 && await page.getByRole('button', { name: /电源$/ }).count() === 0, 'Reader VM list omits create, power and delete actions');
@@ -1241,6 +1474,21 @@ try {
     await page.goto(`${origin}/ui/#/audit`);
     await page.getByRole('heading', { name: '无访问权限', exact: true }).waitFor();
     check(!requests.slice(readerRequestsStart).some(request => request.path.includes('/clusters/node-b') || request.path === '/api/v1/admin/audits' || request.method !== 'GET' && !request.path.endsWith('/check')), 'Unauthorized bookmarks issue no node or administrator requests and reader submits no host mutations');
+    await page.getByRole('button', { name: /退出$/ }).click();
+    await page.getByLabel('用户名', { exact: true }).waitFor();
+    await loginAs('vmreader');
+    const vmReaderStart = requests.length;
+    await page.goto(`${origin}/ui/#/virtual-machines/${vm.uuid}?node=node-a&nodeId=${managedNodes[0].id}`);
+    await expect(page.locator('.vm-details h1')).toContainText('虚拟机详情');
+    await expect(page.getByRole('heading', { name: '系统磁盘', exact: true })).toBeVisible();
+    await expect(page.locator('.vm-detail-tabs').getByRole('tab')).toHaveText(['概览与配置', '网络对照', '历史监控', '运维策略与限速', '生命周期']);
+    await expect(vmTab('关联操作')).toHaveCount(0);
+    await expect(page.locator('.vm-operations')).toHaveCount(0);
+    await selectVmTab('网络对照');
+    await expect(page.getByRole('region', { name: '网络对照' })).toContainText(network.address);
+    await selectVmTab('历史监控');
+    await expect(page.locator('.vm-plot')).toHaveCount(5);
+    check(!requests.slice(vmReaderStart).some(item => item.path.includes('/operations')), 'vm.read without operation.read keeps network/history tabs usable but exposes no related-operation tab, pane or operation requests');
     await page.getByRole('button', { name: /退出$/ }).click();
     await page.getByLabel('用户名', { exact: true }).waitFor();
     await loginAs('operator');

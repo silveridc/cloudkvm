@@ -17,6 +17,17 @@ MemoryDistributedCache memory = new(Options.Create(new MemoryDistributedCacheOpt
 await RunAsync("memory", memory, null);
 await RunVirtualMachineConfigurationTestsAsync();
 await RunVncDisplayTestsAsync();
+await VncConsoleProxyRegressionTests.RunVncConsoleProxyRegressionTestsAsync();
+await WebsockifyClusterRegressionTests.RunWebsockifyClusterRegressionTestsAsync();
+await HostDiagnosticsRegressionTests.RunAsync();
+await Kvm.RegressionTests.VmOperationsRegressionTests.RunVmOperationsRegressionTestsAsync();
+await VmResourceLimitRegressionTests.RunVmResourceLimitRegressionTestsAsync();
+await VmResourceLimitControlRegressionTests.RunVmResourceLimitControlRegressionTestsAsync();
+await OperationCancellationRegressionTests.RunOperationCancellationRegressionTestsAsync();
+await AdminEndpointPermissionsRegressionTests.RunAsync();
+await AdminResponseRegressionTests.RunAsync();
+await VmLifecyclePhase1ARegressionTests.RunAsync();
+await VmLifecyclePhase1BRegressionTests.RunAsync();
 await RunNodeMetricsTestsAsync();
 await PersistenceRegressionTests.RunPersistenceRegressionTestsAsync();
 await Kvm.RegressionTests.MetricsHistoryRegressionTests.RunMetricsHistoryRegressionTestsAsync();

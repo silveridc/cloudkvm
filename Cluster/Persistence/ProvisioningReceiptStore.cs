@@ -101,6 +101,31 @@ public sealed class ProvisioningReceiptStore(ClusterDatabaseClient database)
         return expected with { State = state, CanRelease = canRelease, Error = error, DeleteId = deleteId, Revision = checked(expected.Revision + 1) };
     }
 
+    public async Task<ProvisioningReceipt> UpdateImageAsync(ProvisioningReceipt expected, string imageVersionId, string imageSha256, CancellationToken cancellationToken)
+    {
+        ProvisioningIdentity.RequireId(imageVersionId, nameof(imageVersionId));
+        if (expected.State != ProvisioningReceiptState.Created || imageSha256.Length != 64 || !imageSha256.All(char.IsAsciiHexDigit))
+        {
+            throw new InvalidOperationException("Only active created receipts can update their reinstalled image identity.");
+        }
+
+        string normalizedHash = imageSha256.ToLowerInvariant();
+        await using ClusterDbContext context = database.CreateContext();
+        int affected = await context.ProvisioningReceipts.Where(row => row.CreationId == expected.CreationId && row.Revision == expected.Revision && row.State == "Created")
+            .ExecuteUpdateAsync(
+                update => update.SetProperty(row => row.ImageVersionId, imageVersionId)
+                .SetProperty(row => row.ImageSha256, normalizedHash)
+                .SetProperty(row => row.Revision, row => row.Revision + 1)
+                .SetProperty(row => row.UpdatedAt, DateTime.UtcNow),
+                cancellationToken);
+        if (affected != 1)
+        {
+            throw new InvalidOperationException("The provisioning receipt changed concurrently during reinstall.");
+        }
+
+        return expected with { ImageVersionId = imageVersionId, ImageSha256 = normalizedHash, Revision = checked(expected.Revision + 1) };
+    }
+
     public static void RequireMatch(ProvisioningReceipt receipt, string name, string uuid, string agentId, string? fingerprint = null)
     {
         if (receipt.Name != name || receipt.Uuid != uuid || receipt.AgentId != agentId

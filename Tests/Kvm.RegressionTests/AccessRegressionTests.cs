@@ -38,6 +38,7 @@ public static class AccessRegressionTests
 
     public static async Task RunAccessRegressionTestsAsync()
     {
+        AccessAccountSettingsRegressionTests.VerifyPasswordPolicy();
         VerifyMetadataCompatibility();
         await VerifyUnavailableAuditAsync();
         await DatabaseFixture.RunAsync("access control", RunDatabaseAsync, control: true);
@@ -54,6 +55,7 @@ public static class AccessRegressionTests
         await audit.InitializeAsync();
         Assert((await access.ListUsersAsync()).Count == 1, "Concurrent bootstrap must create exactly one account.");
         AdminLoginResult root = await VerifyAccountsAsync(access, other, sql);
+        await AccessAccountSettingsRegressionTests.RunAsync(sql, root.Actor);
         await VerifyAccountAuditRollbackAsync(access, other, audit, sql, root.Actor);
         await VerifyAuditFilterAsync(access, audit, sql, root);
         AdminAccessService accessService = new(access, audit);
@@ -128,9 +130,13 @@ public static class AccessRegressionTests
         AdminActor survivingAdmin = (await access.ListUsersAsync()).Single(user => user.Enabled && user.Role == "administrator").Id == rootUser.Id ? root.Actor : secondLogin.Actor;
         foreach (AdminUserResponse disabled in (await access.ListUsersAsync()).Where(user => !user.Enabled))
         {
+            string revokedToken = disabled.Id == rootUser.Id ? root.Token : secondLogin.Token;
+            Assert(await access.AuthenticateSessionAsync(revokedToken) is null, "Disabling either administrator must revoke that administrator's existing session.");
             await access.UpdateUserAsync(disabled.Id, Update(disabled) with { Enabled = true }, survivingAdmin, "restore-admin");
+            Assert(await access.AuthenticateSessionAsync(revokedToken) is null, "Restoring an administrator must not resurrect a revoked session.");
         }
 
+        root = await LoginAsync(access, "root", _password);
         AdminUserResponse user = await access.CreateUserAsync(new(" SCOPED ", "Scoped", _password, "operator", true, false, ["NODE-A", "node-a"]), root.Actor, "create-scoped");
         Assert(user.UserName == "scoped" && user.Nodes.SequenceEqual(new[] { "node-a" }), "Account and node names must normalize without duplicate grants.");
         AdminLoginResult first = await LoginAsync(access, "scoped", _password);
@@ -205,7 +211,7 @@ public static class AccessRegressionTests
         await SuspendAuditAsync(sql, true);
         try
         {
-            await ExpectDatabaseExceptionAsync(() => access.UpdateUserAsync(user.Id, Update(user) with { DisplayName = "Must roll back", Password = _replacementPassword, Role = "reader", Enabled = false, Nodes = ["node-b"] }, root, "rollback-account-update"));
+            await ExpectDatabaseExceptionAsync(() => access.UpdateUserAsync(user.Id, Update(user) with { UserName = "must-roll-back", DisplayName = "Must roll back", Password = _replacementPassword, Role = "reader", Enabled = false, Nodes = ["node-b"] }, root, "rollback-account-update"));
             await ExpectDatabaseExceptionAsync(() => access.CreateUserAsync(new("unaudited-user", "Must not exist", _password, "reader", true, false, []), root, "rollback-account-create-failure"));
             await ExpectDatabaseExceptionAsync(() => access.DeleteUserAsync(user.Id, user.Revision, root, "rollback-account-delete"));
         }
@@ -215,7 +221,7 @@ public static class AccessRegressionTests
         }
 
         AdminUserResponse unchanged = (await other.ListUsersAsync()).Single(item => item.Id == user.Id);
-        Assert(unchanged.Revision == user.Revision && unchanged.DisplayName == user.DisplayName && unchanged.Role == user.Role && unchanged.Enabled && unchanged.Nodes.SequenceEqual(user.Nodes), "Audit failure must roll back account edits, deletion, scope and revision together.");
+        Assert(unchanged.Revision == user.Revision && unchanged.UserName == user.UserName && unchanged.DisplayName == user.DisplayName && unchanged.Role == user.Role && unchanged.Enabled && unchanged.Nodes.SequenceEqual(user.Nodes), "Audit failure must roll back account edits, deletion, scope and revision together.");
         Assert((await access.ListUsersAsync()).All(item => item.UserName != "unaudited-user"), "An account must never be created without its audit event.");
         Assert((await other.AuthenticateSessionAsync(session.Token))?.Actor.Can("vm.write", "node-a") == true, "A rolled-back password/disable update must restore sessions and their original policy.");
         await using (DbConnection connection = await TestSql.OpenAsync(sql))
@@ -373,7 +379,7 @@ public static class AccessRegressionTests
         http.Request.RouteValues["node"] = "node-a";
         http.Request.RouteValues["name"] = "vm-a";
         http.Response.Body = new MemoryStream();
-        string permission = path.EndsWith("/console", StringComparison.OrdinalIgnoreCase) ? "vm.console" : "vm.configure";
+        string permission = path.EndsWith("/consoles", StringComparison.OrdinalIgnoreCase) ? "vm.console" : "vm.configure";
         http.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(new AdminPermissionAttribute(permission)), "audit-filter-regression"));
         await using ServiceProvider services = new ServiceCollection()
             .AddLogging()

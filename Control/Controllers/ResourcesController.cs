@@ -1,5 +1,4 @@
 using Control.Resources;
-using Control.Security;
 using Control.Services;
 
 namespace Control.Controllers;
@@ -10,7 +9,6 @@ namespace Control.Controllers;
 public sealed class ResourcesController(ResourceDirectoryService directoryService) : AdminControllerBase
 {
     [HttpGet("regions")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<IReadOnlyList<RegionResource>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Regions(CancellationToken cancellationToken)
     {
@@ -18,7 +16,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpGet("regions/{id}")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<RegionResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Region(string id, CancellationToken cancellationToken)
     {
@@ -26,7 +23,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPost("regions")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<RegionResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateRegion(RegionInput input, CancellationToken cancellationToken)
     {
@@ -34,7 +30,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPut("regions/{id}")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<RegionResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateRegion(string id, RegionInput input, CancellationToken cancellationToken)
     {
@@ -42,7 +37,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpDelete("regions/{id}")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<DeletedResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DeleteRegion(string id, [FromQuery] long revision, CancellationToken cancellationToken)
     {
@@ -50,7 +44,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpGet("nodegroups")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<IReadOnlyList<NodeGroupResource>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Groups(CancellationToken cancellationToken)
     {
@@ -58,7 +51,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpGet("nodegroups/{id}")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<NodeGroupResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Group(string id, CancellationToken cancellationToken)
     {
@@ -66,7 +58,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPost("nodegroups")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<NodeGroupResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateGroup(NodeGroupInput input, CancellationToken cancellationToken)
     {
@@ -74,7 +65,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPut("nodegroups/{id}")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<NodeGroupResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateGroup(string id, NodeGroupInput input, CancellationToken cancellationToken)
     {
@@ -82,7 +72,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpDelete("nodegroups/{id}")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<DeletedResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DeleteGroup(string id, [FromQuery] long revision, CancellationToken cancellationToken)
     {
@@ -90,7 +79,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpGet("nodes")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<IReadOnlyList<NodeResource>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Nodes(CancellationToken cancellationToken)
     {
@@ -98,7 +86,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpGet("nodes/{id}")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<NodeResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Node(string id, CancellationToken cancellationToken)
     {
@@ -106,7 +93,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPost("nodes")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<NodeResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateNode(NodeInput input, CancellationToken cancellationToken)
     {
@@ -114,7 +100,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPut("nodes/{id}")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<NodeResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateNode(string id, NodeInput input, CancellationToken cancellationToken)
     {
@@ -122,7 +107,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpDelete("nodes/{id}")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<DeletedResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DeleteNode(string id, [FromQuery] long revision, CancellationToken cancellationToken)
     {
@@ -130,7 +114,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPost("nodes/{id}/check")]
-    [AdminPermission("nodes.read")]
     [ProducesResponseType<Response<NodeCheckResult>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Check(string id, CancellationToken cancellationToken)
     {
@@ -138,7 +121,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpGet("images")]
-    [AdminPermission("inventory.read")]
     [ProducesResponseType<Response<IReadOnlyList<ImageResource>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Images(CancellationToken cancellationToken)
     {
@@ -146,7 +128,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpGet("images/{id}")]
-    [AdminPermission("inventory.read")]
     [ProducesResponseType<Response<ImageResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Image(string id, CancellationToken cancellationToken)
     {
@@ -154,7 +135,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPost("images")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<ImageResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateImage(ImageInput input, CancellationToken cancellationToken)
     {
@@ -162,7 +142,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpPut("images/{id}")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<ImageResource>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateImage(string id, ImageInput input, CancellationToken cancellationToken)
     {
@@ -170,7 +149,6 @@ public sealed class ResourcesController(ResourceDirectoryService directoryServic
     }
 
     [HttpDelete("images/{id}")]
-    [AdminPermission("resources.write")]
     [ProducesResponseType<Response<DeletedResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DeleteImage(string id, [FromQuery] long revision, CancellationToken cancellationToken)
     {

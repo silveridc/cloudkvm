@@ -20,7 +20,6 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using System.Reflection;
 
 public static class AdoptionControlRegressionTests
 {
@@ -32,12 +31,12 @@ public static class AdoptionControlRegressionTests
 
     public static async Task RunAdoptionControlRegressionTestsAsync()
     {
-        VerifyPermissions();
+        await VerifyPermissionsAsync();
         await VerifyControllerAsync();
         await DatabaseFixture.RunAsync("adoption permission", VerifyExecutionPermissionAsync, control: true);
     }
 
-    private static void VerifyPermissions()
+    private static async Task VerifyPermissionsAsync()
     {
         foreach (string role in new[] { "reader", "operator", "administrator" })
         {
@@ -47,8 +46,7 @@ public static class AdoptionControlRegressionTests
 
         foreach (string method in new[] { nameof(ClustersController.ListAdoptionCandidates), nameof(ClustersController.GetAdoptionPreview), nameof(ClustersController.AdoptExistingVirtualMachine) })
         {
-            MethodInfo action = typeof(ClustersController).GetMethod(method)!;
-            Assert(action.GetCustomAttributes<AdminPermissionAttribute>().Single().Permission == "vm.adopt", "Every discovery, preview and adoption action must require the dedicated permission.");
+            Assert(await AdminEndpointPermissionsRegressionTests.GetPermissionAsync<ClustersController>(method) == "vm.adopt", "Every discovery, preview and adoption action must require the dedicated permission.");
         }
 
         Console.WriteLine("PASS adoption Control: dedicated administrator-only discovery, preview and mutation permissions");

@@ -9,7 +9,7 @@ const stages: Record<string, string> = {
     provisionCheck: '复核创建意图、节点和镜像', agentCheck: '核对原代理身份和能力', dispatch: '审计并登记派发',
     createRequest: '向代理请求创建', readEvidence: '读取创建回执', verifyAndBind: '验证回执并登记绑定',
 };
-const states: Record<OperationStatus, string> = { queued: '排队中', running: '进行中', succeeded: '已完成', failed: '失败', aborted: '中止' };
+const states: Record<OperationStatus, string> = { queued: '排队中', running: '进行中', succeeded: '已完成', failed: '失败', aborted: '中止', cancelled: '已取消' };
 const errors: Record<string, string> = {
     PermissionDenied: '权限校验未通过', Unauthenticated: '身份校验未通过', Unavailable: '依赖服务暂不可用',
     FailedPrecondition: '执行条件不满足', Cancelled: '操作已取消', DeadlineExceeded: '等待超时，请核对实际结果',
@@ -44,7 +44,7 @@ function interval(step: Step) {
     const start = timestamp(step.startedAt);
     const end = timestamp(step.completedAt);
     const unfinished = step.status === 'running' || step.status === 'queued';
-    return start + ' → ' + (end === '—' ? unfinished ? '进行中' : '结束时间未知' : end);
+    return start + ' → ' + (end === '—' ? unfinished ? step.status === 'queued' ? '等待执行' : '进行中' : '结束时间未知' : end);
 }
 
 // Deliberately exclude actor, node, target, request, result, business IDs and all free-form messages.
@@ -73,7 +73,7 @@ export default function OperationTimeline({ operation }: { operation: Tracked })
         <div className="detail-heading"><h3>执行时间线</h3><Button onClick={() => download(operation)}>导出脱敏文本</Button></div>
         <p className="muted">时间为 UTC。耗时包含控制端记录和等待时间。宿主执行情况以业务证据为准。</p>
         {operation.steps?.length ? <Timeline aria-label="任务执行阶段">
-            {operation.steps.map(step => <Timeline.Item key={step.stage} type={step.status === 'succeeded' ? 'success' : step.status === 'failed' ? 'error' : step.status === 'aborted' ? 'warning' : 'ongoing'}>
+            {operation.steps.map((step, index) => <Timeline.Item key={`${index}:${step.stage}`} type={step.status === 'succeeded' ? 'success' : step.status === 'failed' ? 'error' : step.status === 'aborted' ? 'warning' : step.status === 'cancelled' ? 'default' : 'ongoing'}>
                 <div className="operation-stage"><strong>{label(stages, step.stage, '其他阶段')}</strong>
                     <span>{label(states, step.status, '未知')}{step.durationMs != null && ' · ' + duration(step.durationMs)}</span></div>
                 <div className="operation-interval muted">{interval(step)}</div>
