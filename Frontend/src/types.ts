@@ -266,3 +266,39 @@ export interface UpsertVmBackupPolicyRequest {
     retentionCount: number;
     retentionDays: number;
 }
+export interface StoragePool {
+    name: string;
+    kind: string;
+    path: string;
+    contents: string[];
+    totalBytes?: number | null;
+    availableBytes?: number | null;
+    available: boolean;
+}
+export interface IsoImage {
+    fileName: string;
+    sizeBytes: number;
+    modifiedAt: string;
+}
+export interface IsoLibrary {
+    directory: string;
+    images: IsoImage[];
+}
+export interface VmMedia {
+    name: string;
+    uuid: string;
+    targetDevice: string;
+    mountedIsoFileName: string;
+    persistentApplied: boolean;
+    liveApplied: boolean;
+}
+export interface VmDataDisk {
+    targetDevice: string;
+    diskId: string;
+    fileName: string;
+    virtualSizeBytes: number;
+    physicalSizeBytes: number;
+    format: string;
+    managed: boolean;
+    canResize: boolean;
+}

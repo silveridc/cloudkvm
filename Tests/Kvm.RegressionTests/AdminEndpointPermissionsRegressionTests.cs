@@ -241,6 +241,18 @@ public static class AdminEndpointPermissionsRegressionTests
             new(nameof(VmProtectionController.GetBackupPolicy), "vm.read", "GET", "{node}/vms/{name}/backuppolicy"),
             new(nameof(VmProtectionController.UpsertBackupPolicy), "vm.backup", "PUT", "{node}/vms/{name}/backuppolicy"),
             new(nameof(VmProtectionController.DeleteBackupPolicy), "vm.backup", "DELETE", "{node}/vms/{name}/backuppolicy"));
+        AddController<StorageController>(
+            expected,
+            _adminRoute + "/clusters",
+            new(nameof(StorageController.ListPools), "storage.read", "GET", "{node}/storage/pools"),
+            new(nameof(StorageController.ListIsos), "storage.read", "GET", "{node}/storage/isos"),
+            new(nameof(StorageController.GetMedia), "vm.read", "GET", "{node}/vms/{name}/media"),
+            new(nameof(StorageController.MountIso), "iso.mount", "PUT", "{node}/vms/{name}/media"),
+            new(nameof(StorageController.EjectIso), "iso.mount", "DELETE", "{node}/vms/{name}/media"),
+            new(nameof(StorageController.ListDataDisks), "vm.read", "GET", "{node}/vms/{name}/disks"),
+            new(nameof(StorageController.CreateDataDisk), "storage.manage", "POST", "{node}/vms/{name}/disks"),
+            new(nameof(StorageController.ResizeDataDisk), "storage.manage", "PUT", "{node}/vms/{name}/disks/{target}"),
+            new(nameof(StorageController.DetachDataDisk), "storage.manage", "DELETE", "{node}/vms/{name}/disks/{target}"));
         AddController<VmResourceLimitsController>(
             expected,
             _adminRoute + "/clusters",
@@ -277,6 +289,7 @@ public static class AdminEndpointPermissionsRegressionTests
                 .Replace("{name}", "fixture-vm", StringComparison.Ordinal)
                 .Replace("{snapshotName}", "fixture-snap", StringComparison.Ordinal)
                 .Replace("{backupId}", "fixture-backup", StringComparison.Ordinal)
+                .Replace("{target}", "vdb", StringComparison.Ordinal)
                 .Replace("{id}", "fixture-id", StringComparison.Ordinal);
             HttpMethod method = new(baseline.Verb);
             await ExpectProbeAsync(client, method, path, null, baseline.Anonymous, probe, action);
@@ -311,8 +324,8 @@ public static class AdminEndpointPermissionsRegressionTests
 
     private static void VerifyControllerBaseline(Endpoint[] endpoints, Dictionary<(Type Controller, string Method), ActionBaseline> expected)
     {
-        Assert(expected.Count == 123 && expected.Keys.Select(key => key.Controller).Distinct().Count() == 17, "The frozen baseline must cover all 123 actions on 17 controllers.");
-        Assert(expected.Values.Count(action => action.Permission is not null) == 118, "The baseline must retain all 118 ordinary permission declarations.");
+        Assert(expected.Count == 132 && expected.Keys.Select(key => key.Controller).Distinct().Count() == 18, "The frozen baseline must cover all 132 actions on 18 controllers.");
+        Assert(expected.Values.Count(action => action.Permission is not null) == 127, "The baseline must retain all 127 ordinary permission declarations.");
         Assert(endpoints.Length == expected.Count, "Production MVC endpoints must exactly match the pre-migration selector count.");
         HashSet<(Type Controller, string Method)> seen = [];
         foreach (Endpoint endpoint in endpoints)

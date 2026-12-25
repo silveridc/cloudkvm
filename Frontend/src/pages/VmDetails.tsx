@@ -16,6 +16,7 @@ import VmPolicy from './VmPolicy';
 import VmLimits from './VmLimits';
 import VmLifecycleActions from './VmLifecycleActions';
 import VmProtectionPanel from './VmProtectionPanel';
+import VmStoragePanel from './VmStoragePanel';
 import './vm-console-layout.css';
 
 interface VmDetailsProps {
@@ -191,6 +192,9 @@ function VmDetailsContent({ api, node, vm, listError, onConsole, consoleBusy, re
             </TabPane>
             <TabPane tab="快照与备份" itemKey="protection" disabled={!identityValid}>
                 {identityValid && <VmProtectionPanel api={api} node={node} vm={current} actor={actor} canManage={canManage} configOnly={configOnly} fullAdopted={fullAdopted} onAccepted={onAccepted} />}
+            </TabPane>
+            <TabPane tab="磁盘与光驱" itemKey="storage" disabled={!identityValid}>
+                {identityValid && <VmStoragePanel api={api} node={node} vm={current} actor={actor} canManage={canManage} configOnly={configOnly} fullAdopted={fullAdopted} onAccepted={onAccepted} />}
             </TabPane>
             {canReadHistory && <TabPane tab="关联操作" itemKey="operations" disabled={!identityValid}>
                 {identityValid && <section className="panel vm-operations" aria-labelledby="关联操作">

@@ -135,6 +135,7 @@ public static class Program
             .AddScoped<VirtualMachineMetadataService>()
             .AddScoped<VmLifecycleService>()
             .AddScoped<VmProtectionService>()
+            .AddScoped<StorageManagementService>()
             .AddScoped<VmNetworkService>();
 
         services

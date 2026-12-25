@@ -64,6 +64,15 @@ service ClusterAgent {
   rpc CreateVirtualMachineBackup(CreateVmBackupRequest) returns (VmBackupReply);
   rpc RestoreVirtualMachineBackup(RestoreVmBackupRequest) returns (VirtualMachineReply);
   rpc DeleteVirtualMachineBackup(DeleteVmBackupRequest) returns (google.protobuf.Empty);
+  rpc ListStoragePools(ListStoragePoolsRequest) returns (ListStoragePoolsReply);
+  rpc ListIsoImages(ListIsoImagesRequest) returns (ListIsoImagesReply);
+  rpc GetVirtualMachineMedia(GetVmMediaRequest) returns (VmMediaReply);
+  rpc MountVirtualMachineIso(MountVmIsoRequest) returns (VmMediaReply);
+  rpc EjectVirtualMachineIso(EjectVmIsoRequest) returns (VmMediaReply);
+  rpc ListVirtualMachineDataDisks(ListVmDataDisksRequest) returns (ListVmDataDisksReply);
+  rpc CreateAndAttachDataDisk(CreateDataDiskRequest) returns (VmDataDiskReply);
+  rpc ResizeVirtualMachineDataDisk(ResizeDataDiskRequest) returns (VmDataDiskReply);
+  rpc DetachAndDeleteDataDisk(DetachDataDiskRequest) returns (google.protobuf.Empty);
 }
 
 message NodeMetricsRequest {}
@@ -951,4 +960,125 @@ message DeleteVmBackupRequest {
   string expected_uuid = 2;
   string expected_agent_id = 3;
   string backup_id = 4;
+}
+
+message ListStoragePoolsRequest {
+  string expected_agent_id = 1;
+}
+
+message StoragePoolEntry {
+  string name = 1;
+  string kind = 2;
+  string path = 3;
+  repeated string contents = 4;
+  optional uint64 total_bytes = 5;
+  optional uint64 available_bytes = 6;
+  bool available = 7;
+}
+
+message ListStoragePoolsReply {
+  string agent_id = 1;
+  repeated StoragePoolEntry pools = 2;
+}
+
+message ListIsoImagesRequest {
+  string expected_agent_id = 1;
+}
+
+message IsoImageEntry {
+  string file_name = 1;
+  int64 size_bytes = 2;
+  int64 modified_at_unix_seconds = 3;
+}
+
+message ListIsoImagesReply {
+  string agent_id = 1;
+  string directory = 2;
+  repeated IsoImageEntry images = 3;
+}
+
+message GetVmMediaRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message MountVmIsoRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string iso_file_name = 4;
+  bool apply_live = 5;
+}
+
+message EjectVmIsoRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  bool apply_live = 4;
+}
+
+message VmMediaReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string target_device = 4;
+  string mounted_iso_file_name = 5;
+  bool persistent_applied = 6;
+  bool live_applied = 7;
+}
+
+message ListVmDataDisksRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message VmDataDiskEntry {
+  string target_device = 1;
+  string disk_id = 2;
+  string file_name = 3;
+  uint64 virtual_size_bytes = 4;
+  uint64 physical_size_bytes = 5;
+  string format = 6;
+  bool managed = 7;
+  bool can_resize = 8;
+}
+
+message ListVmDataDisksReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  repeated VmDataDiskEntry disks = 4;
+}
+
+message CreateDataDiskRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  uint64 size_gib = 4;
+  string disk_id = 5;
+}
+
+message ResizeDataDiskRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string target_device = 4;
+  uint64 size_gib = 5;
+}
+
+message DetachDataDiskRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string target_device = 4;
+  bool delete_file = 5;
+}
+
+message VmDataDiskReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  VmDataDiskEntry disk = 4;
 }

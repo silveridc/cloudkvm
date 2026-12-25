@@ -40,6 +40,8 @@ export const operationLabels: Record<string, string> = {
     'vm.create': '创建虚拟机', 'vm.delete': '删除虚拟机', 'vm.power': '电源操作', 'vm.adopt': '接管现有虚拟机',
     'vm.snapshot.create': '创建快照', 'vm.snapshot.revert': '回滚快照', 'vm.snapshot.delete': '删除快照',
     'vm.backup.create': '创建备份', 'vm.backup.restore': '恢复备份', 'vm.backup.delete': '删除备份',
+    'vm.iso.mount': '挂载 ISO', 'vm.iso.eject': '卸载 ISO',
+    'vm.disk.attach': '创建并挂载数据盘', 'vm.disk.resize': '扩容数据盘', 'vm.disk.detach': '卸载数据盘',
     'network.bridge.create': '创建网桥', 'network.bridge.delete': '删除网桥',
     'network.nat.create': '创建 NAT 规则', 'network.nat.delete': '删除 NAT 规则',
 };

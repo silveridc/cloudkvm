@@ -126,6 +126,9 @@ public static partial class AdminPermissions
         new("vm.reinstall", "Reinstall virtual machines", "Rebuild system disk and cloud-init seed while preserving identity and network.", "node"),
         new("vm.snapshot", "Manage VM snapshots", "Create, revert, and delete snapshots for natively managed virtual machines.", "node"),
         new("vm.backup", "Manage VM backups", "Create, restore, delete backups, and manage backup policies.", "node"),
+        new("storage.read", "Read storage and ISO", "List storage pools and managed ISO images within node scope.", "node"),
+        new("storage.manage", "Manage VM data disks", "Create, resize, detach, and delete managed VM data disks.", "node"),
+        new("iso.mount", "Mount or eject ISO", "Attach or detach managed ISO media on virtual machines.", "node"),
         new("vm.write", "Legacy virtual machine writes", "Fixed alias for create, power, delete, configure and resize only.", "node"),
         new("network.bridge.create", "Create bridges", "Create managed bridges.", "node"),
         new("network.bridge.delete", "Delete bridges", "Delete managed bridges.", "node"),
@@ -147,7 +150,7 @@ public static partial class AdminPermissions
 
     private static readonly IReadOnlyList<string> _reader = Array.AsReadOnly<string>(
     [
-        "nodes.read", "inventory.read", "vm.read", "network.read", "operation.read", "ipam.read", "images.read",
+        "nodes.read", "inventory.read", "vm.read", "network.read", "operation.read", "ipam.read", "images.read", "storage.read",
     ]);
 
     private static readonly IReadOnlyList<string> _operator = Expand(

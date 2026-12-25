@@ -48,10 +48,12 @@ internal sealed class OperationEvidence(ControlDatabase? database, AdminActor? a
                 "vm.create" or "vm.provision" or "vm.adopt" or "vm.power" or "vm.reinstall" or "vm.restore" or "vm.clone" or "vm.backup.restore" when actor.Can("vm.read", node)
                     && value.Deserialize<VirtualMachineResponse>(_json) is { Name: not null, Uuid: not null } vm => vm with { Metrics = null, Metadata = null, PrimaryIp = null },
                 "vm.template" when actor.Can("vm.read", node) => value.Deserialize<VmTemplateResponse>(_json),
-                "vm.delete" or "vm.snapshot.delete" or "vm.backup.delete" when actor.Can("vm.read", node) && value.ValueKind == JsonValueKind.Object
+                "vm.delete" or "vm.snapshot.delete" or "vm.backup.delete" or "vm.disk.detach" when actor.Can("vm.read", node) && value.ValueKind == JsonValueKind.Object
                     && value.TryGetProperty("deleted", out JsonElement deleted) && deleted.ValueKind == JsonValueKind.True => new DeletedResponse(),
                 "vm.snapshot.create" or "vm.snapshot.revert" when actor.Can("vm.read", node) => value.Deserialize<VmSnapshotResponse>(_json),
                 "vm.backup.create" when actor.Can("vm.read", node) => value.Deserialize<VmBackupResponse>(_json),
+                "vm.iso.mount" or "vm.iso.eject" when actor.Can("vm.read", node) => value.Deserialize<VmMediaResponse>(_json),
+                "vm.disk.attach" or "vm.disk.resize" when actor.Can("vm.read", node) => value.Deserialize<VmDataDiskResponse>(_json),
                 "vm.rescue" when actor.Can("vm.read", node) => value.Deserialize<VmRescueStateResponse>(_json),
                 "vm.recycle" when actor.Can("vm.read", node) => value.Deserialize<VmRecycleBinItemResponse>(_json),
                 "vm.purge" when actor.Can("vm.read", node) => value.Deserialize<VmRecycleBinPurgeResponse>(_json),

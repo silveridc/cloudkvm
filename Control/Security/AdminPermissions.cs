@@ -72,4 +72,11 @@ public static partial class AdminPermissions
         public const string Upload = "images.upload";
         public const string Use = "images.use";
     }
+
+    public static class Storage
+    {
+        public const string Read = "storage.read";
+        public const string Manage = "storage.manage";
+        public const string MountIso = "iso.mount";
+    }
 }

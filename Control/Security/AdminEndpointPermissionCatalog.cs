@@ -154,6 +154,25 @@ public sealed class AdminEndpointPermissionCatalog
             .Require(AdminPermissions.VirtualMachines.Configure, nameof(VmOperationsController.UpdatePolicy))
             .Require(AdminPermissions.VirtualMachines.Power, nameof(VmOperationsController.BatchPower));
 
+        catalog.For<StorageController>()
+            .Require(
+                AdminPermissions.Storage.Read,
+                nameof(StorageController.ListPools),
+                nameof(StorageController.ListIsos))
+            .Require(
+                AdminPermissions.VirtualMachines.Read,
+                nameof(StorageController.GetMedia),
+                nameof(StorageController.ListDataDisks))
+            .Require(
+                AdminPermissions.Storage.MountIso,
+                nameof(StorageController.MountIso),
+                nameof(StorageController.EjectIso))
+            .Require(
+                AdminPermissions.Storage.Manage,
+                nameof(StorageController.CreateDataDisk),
+                nameof(StorageController.ResizeDataDisk),
+                nameof(StorageController.DetachDataDisk));
+
         catalog.For<VmProtectionController>()
             .Require(
                 AdminPermissions.VirtualMachines.Read,

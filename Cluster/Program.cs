@@ -41,6 +41,9 @@ public static class Program
             .AddOptions<BackupOptions>()
             .BindConfiguration(BackupOptions.SectionName);
         services
+            .AddOptions<StorageOptions>()
+            .BindConfiguration(StorageOptions.SectionName);
+        services
             .AddOptions<VncOptions>()
             .BindConfiguration(VncOptions.SectionName);
         services
@@ -85,6 +88,9 @@ public static class Program
             .AddSingleton<VirtualMachineTemplateService>()
             .AddSingleton<VmSnapshotService>()
             .AddSingleton<VmBackupService>()
+            .AddSingleton<StoragePoolService>()
+            .AddSingleton<IsoMediaService>()
+            .AddSingleton<VmDataDiskService>()
             .AddSingleton<IHostNetworkClient, HostNetworkClient>()
             .AddSingleton<IVirtualMachineLockManager, VirtualMachineLockManager>()
             .AddSingleton<VirtualMachineProvisioner>()

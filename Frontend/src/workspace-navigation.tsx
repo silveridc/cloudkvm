@@ -13,12 +13,12 @@ export interface WorkspaceNavigationGroup {
 }
 
 export const pagePermissions: Record<string, string> = {
-    overview: 'nodes.read', 'virtual-machines': 'vm.read', networks: 'network.read', operations: 'operation.read',
+    overview: 'nodes.read', 'virtual-machines': 'vm.read', networks: 'network.read', storage: 'storage.read', operations: 'operation.read',
     regions: 'resources.write', 'node-groups': 'resources.write', nodes: 'nodes.read', images: 'images.read', ipam: 'ipam.read', administrators: 'access.manage', audit: 'audit.read',
 };
 
 // Visual grouping must not change the first permitted page for a scoped session.
-export const workspaceLandingOrder = ['overview', 'virtual-machines', 'networks', 'operations', 'regions', 'node-groups', 'nodes', 'ipam', 'images', 'administrators', 'audit'];
+export const workspaceLandingOrder = ['overview', 'virtual-machines', 'networks', 'operations', 'regions', 'node-groups', 'nodes', 'ipam', 'images', 'storage', 'administrators', 'audit'];
 
 export const workspaceNavigation: WorkspaceNavigationGroup[] = [
     { label: '工作台', items: [
@@ -32,6 +32,7 @@ export const workspaceNavigation: WorkspaceNavigationGroup[] = [
     ] },
     { label: '资源管理', items: [
         { id: 'images', label: '镜像', icon: <IconDisc /> },
+        { id: 'storage', label: '存储与 ISO', icon: <IconLayers /> },
         { id: 'ipam', label: 'IP 地址台账', icon: <IconLink /> },
         { id: 'regions', label: '区域', icon: <IconMapPinStroked /> },
         { id: 'node-groups', label: '节点组', icon: <IconLayers /> },
