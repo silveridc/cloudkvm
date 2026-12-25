@@ -53,6 +53,7 @@ public static class Program
         services.AddSingleton<IpamStore>();
         services.AddSingleton<VmRecycleBinStore>();
         services.AddSingleton<VmBackupStore>();
+        services.AddSingleton<AdvancedFeatureStore>();
         services.AddSingleton<VmCreationCoordinator>();
         services.AddSingleton<NodeConnectionCheck>();
         services.AddSingleton<NodeRegistry>();
@@ -136,6 +137,7 @@ public static class Program
             .AddScoped<VmLifecycleService>()
             .AddScoped<VmProtectionService>()
             .AddScoped<StorageManagementService>()
+            .AddScoped<AdvancedFeatureService>()
             .AddScoped<VmNetworkService>();
 
         services

@@ -173,6 +173,56 @@ public sealed class AdminEndpointPermissionCatalog
                 nameof(StorageController.ResizeDataDisk),
                 nameof(StorageController.DetachDataDisk));
 
+        catalog.For<NetworkSecurityController>()
+            .Require(
+                AdminPermissions.Network.Read,
+                nameof(NetworkSecurityController.ListFirewallRules),
+                nameof(NetworkSecurityController.ListFloatingIps),
+                nameof(NetworkSecurityController.ListBandwidthTemplates))
+            .Require(
+                AdminPermissions.Security.FirewallManage,
+                nameof(NetworkSecurityController.AddFirewallRule),
+                nameof(NetworkSecurityController.DeleteFirewallRule))
+            .Require(
+                AdminPermissions.Security.FloatingIpManage,
+                nameof(NetworkSecurityController.CreateFloatingIp),
+                nameof(NetworkSecurityController.BindFloatingIp),
+                nameof(NetworkSecurityController.UnbindFloatingIp),
+                nameof(NetworkSecurityController.DeleteFloatingIp))
+            .Require(
+                AdminPermissions.Security.BandwidthManage,
+                nameof(NetworkSecurityController.CreateBandwidthTemplate),
+                nameof(NetworkSecurityController.DeleteBandwidthTemplate));
+
+        catalog.For<HighAvailabilityController>()
+            .Require(
+                AdminPermissions.HighAvailability.Migrate,
+                nameof(HighAvailabilityController.PreflightMigration),
+                nameof(HighAvailabilityController.Migrate))
+            .Require(
+                AdminPermissions.VirtualMachines.Read,
+                nameof(HighAvailabilityController.ListHaPolicies),
+                nameof(HighAvailabilityController.ListReplications))
+            .Require(
+                AdminPermissions.HighAvailability.Manage,
+                nameof(HighAvailabilityController.UpsertHaPolicy),
+                nameof(HighAvailabilityController.DeleteHaPolicy),
+                nameof(HighAvailabilityController.CreateReplication),
+                nameof(HighAvailabilityController.DeleteReplication));
+
+        catalog.For<PassthroughController>()
+            .Require(
+                AdminPermissions.Passthrough.Read,
+                nameof(PassthroughController.ListPciDevices),
+                nameof(PassthroughController.ListUsbDevices))
+            .Require(AdminPermissions.VirtualMachines.Read, nameof(PassthroughController.GetVmPassthrough))
+            .Require(
+                AdminPermissions.Passthrough.Manage,
+                nameof(PassthroughController.AttachPci),
+                nameof(PassthroughController.DetachPci),
+                nameof(PassthroughController.AttachUsb),
+                nameof(PassthroughController.DetachUsb));
+
         catalog.For<VmProtectionController>()
             .Require(
                 AdminPermissions.VirtualMachines.Read,

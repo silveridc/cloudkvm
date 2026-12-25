@@ -79,4 +79,23 @@ public static partial class AdminPermissions
         public const string Manage = "storage.manage";
         public const string MountIso = "iso.mount";
     }
+
+    public static class Security
+    {
+        public const string FirewallManage = "firewall.manage";
+        public const string FloatingIpManage = "floatingip.manage";
+        public const string BandwidthManage = "bandwidth.manage";
+    }
+
+    public static class HighAvailability
+    {
+        public const string Migrate = "vm.migrate";
+        public const string Manage = "ha.manage";
+    }
+
+    public static class Passthrough
+    {
+        public const string Read = "passthrough.read";
+        public const string Manage = "passthrough.manage";
+    }
 }

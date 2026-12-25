@@ -129,6 +129,13 @@ public static partial class AdminPermissions
         new("storage.read", "Read storage and ISO", "List storage pools and managed ISO images within node scope.", "node"),
         new("storage.manage", "Manage VM data disks", "Create, resize, detach, and delete managed VM data disks.", "node"),
         new("iso.mount", "Mount or eject ISO", "Attach or detach managed ISO media on virtual machines.", "node"),
+        new("firewall.manage", "Manage VM firewall", "Create or delete per-VM nftables firewall rules.", "node"),
+        new("floatingip.manage", "Manage floating IPs", "Allocate, bind, unbind, and delete floating IP entries.", "node"),
+        new("bandwidth.manage", "Manage bandwidth templates", "Create or delete reusable bandwidth limit templates.", "node"),
+        new("vm.migrate", "Migrate virtual machines", "Run migration preflight and migrate managed virtual machines.", "node"),
+        new("ha.manage", "Manage HA and replication", "Manage high-availability policies and replication jobs.", "node"),
+        new("passthrough.read", "Read host passthrough devices", "List host PCI and USB devices within node scope.", "node"),
+        new("passthrough.manage", "Manage VM passthrough", "Attach or detach PCI and USB passthrough devices (no vGPU).", "node"),
         new("vm.write", "Legacy virtual machine writes", "Fixed alias for create, power, delete, configure and resize only.", "node"),
         new("network.bridge.create", "Create bridges", "Create managed bridges.", "node"),
         new("network.bridge.delete", "Delete bridges", "Delete managed bridges.", "node"),
@@ -150,7 +157,7 @@ public static partial class AdminPermissions
 
     private static readonly IReadOnlyList<string> _reader = Array.AsReadOnly<string>(
     [
-        "nodes.read", "inventory.read", "vm.read", "network.read", "operation.read", "ipam.read", "images.read", "storage.read",
+        "nodes.read", "inventory.read", "vm.read", "network.read", "operation.read", "ipam.read", "images.read", "storage.read", "passthrough.read",
     ]);
 
     private static readonly IReadOnlyList<string> _operator = Expand(

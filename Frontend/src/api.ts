@@ -2,7 +2,7 @@ import type { AdminActor, AdminLogin, CurrentAdmin } from './resource-types';
 import type {
     AcceptedOperation, Bridge, BridgeType, ClusterNode, ConfigUpdate, CreateNatRequest,
     CreateVmRequest, HostStatus, NatRule, Operation, OperationSummary, PowerAction,
-    OperationPage, OperationFilters, IsoLibrary, ReinstallVmRequest, StoragePool, SystemDisk, UpdateConfigRequest, UpdateVmHardwareOptionsRequest, UpsertVmBackupPolicyRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmBackup, VmBackupPolicy, VmConfig, VmCredentialsReset, VmCredentialsResetRequest, VmDataDisk, VmHardwareOptions, VmMedia, VmRecycleBinItem, VmRescueState, VmSnapshot, VncConsole, CloneVmRequest,
+    OperationPage, OperationFilters, BandwidthTemplate, FloatingIp, HaPolicy, HostPciDevice, HostUsbDevice, IsoLibrary, MigrationPreflight, ReinstallVmRequest, ReplicationJob, StoragePool, SystemDisk, UpdateConfigRequest, UpdateVmHardwareOptionsRequest, UpsertVmBackupPolicyRequest, Vm, VmAdoptionCandidates, VmAdoptionPreview, VmAdoptionRequest, VmBackup, VmBackupPolicy, VmConfig, VmCredentialsReset, VmCredentialsResetRequest, VmDataDisk, VmFirewallRule, VmHardwareOptions, VmMedia, VmPassthrough, VmRecycleBinItem, VmRescueState, VmSnapshot, VncConsole, CloneVmRequest,
 } from './types';
 
 export const ADMIN_API_PREFIX = '/api/v1/admin';
@@ -41,7 +41,7 @@ export function canAccessNode(actor: AdminActor, node: string): boolean {
     return Boolean(node.trim()) && (actor.allNodes || actor.nodes.some(name => name.toLowerCase() === node.toLowerCase()));
 }
 export function canWriteNode(actor: AdminActor, node: string): boolean {
-    return canAccessNode(actor, node) && actor.permissions?.some(permission => ['vm.create', 'vm.power', 'vm.delete', 'vm.configure', 'vm.resize', 'vm.console', 'vm.adopt', 'vm.credentials', 'vm.rescue', 'vm.reinstall', 'vm.snapshot', 'vm.backup', 'storage.manage', 'iso.mount', 'network.bridge.create', 'network.bridge.delete', 'network.nat.create', 'network.nat.delete'].includes(permission));
+    return canAccessNode(actor, node) && actor.permissions?.some(permission => ['vm.create', 'vm.power', 'vm.delete', 'vm.configure', 'vm.resize', 'vm.console', 'vm.adopt', 'vm.credentials', 'vm.rescue', 'vm.reinstall', 'vm.snapshot', 'vm.backup', 'storage.manage', 'iso.mount', 'firewall.manage', 'floatingip.manage', 'bandwidth.manage', 'vm.migrate', 'ha.manage', 'passthrough.manage', 'network.bridge.create', 'network.bridge.delete', 'network.nat.create', 'network.nat.delete'].includes(permission));
 }
 function validateApiPath(path: string): void {
     if (!path.startsWith(`${ADMIN_API_PREFIX}/`) || /[\\#\s]/.test(path)) throw new ApiError('不支持的 API 地址。');
@@ -235,6 +235,84 @@ export class ApiClient {
     }
     detachDataDisk(node: string, name: string, target: string, expectedUuid: string, deleteFile: boolean, key: string) {
         return this.enqueue(vmPath(node, name, `/disks/${encodeURIComponent(target)}?expectedUuid=${encodeURIComponent(expectedUuid)}&deleteFile=${deleteFile ? 'true' : 'false'}`), 'DELETE', undefined, key);
+    }
+    firewallRules(node: string, name: string, expectedUuid: string, signal?: AbortSignal) {
+        return this.get<VmFirewallRule[]>(vmPath(node, name, `/firewall?expectedUuid=${encodeURIComponent(expectedUuid)}`), signal);
+    }
+    async addFirewallRule(node: string, name: string, body: { expectedUuid: string; direction: string; protocol: string; portRange?: string; cidr?: string; action: string; priority: number; enabled: boolean; notes?: string }): Promise<VmFirewallRule> {
+        return (await this.request<VmFirewallRule>(vmPath(node, name, '/firewall'), 'POST', body)).data;
+    }
+    async deleteFirewallRule(node: string, name: string, ruleId: string, expectedUuid: string): Promise<{ deleted: boolean }> {
+        return (await this.request<{ deleted: boolean }>(vmPath(node, name, `/firewall/${encodeURIComponent(ruleId)}?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE')).data;
+    }
+    floatingIps(node: string, signal?: AbortSignal) {
+        return this.get<FloatingIp[]>(apiPath(node, '/floatingips'), signal);
+    }
+    async createFloatingIp(node: string, body: { address: string; notes?: string }): Promise<FloatingIp> {
+        return (await this.request<FloatingIp>(apiPath(node, '/floatingips'), 'POST', body)).data;
+    }
+    async bindFloatingIp(node: string, id: string, body: { vmUuid: string; vmName: string }): Promise<FloatingIp> {
+        return (await this.request<FloatingIp>(apiPath(node, `/floatingips/${encodeURIComponent(id)}/bind`), 'POST', body)).data;
+    }
+    async unbindFloatingIp(node: string, id: string): Promise<FloatingIp> {
+        return (await this.request<FloatingIp>(apiPath(node, `/floatingips/${encodeURIComponent(id)}/unbind`), 'POST')).data;
+    }
+    async deleteFloatingIp(node: string, id: string): Promise<{ deleted: boolean }> {
+        return (await this.request<{ deleted: boolean }>(apiPath(node, `/floatingips/${encodeURIComponent(id)}`), 'DELETE')).data;
+    }
+    bandwidthTemplates(node: string, signal?: AbortSignal) {
+        return this.get<BandwidthTemplate[]>(apiPath(node, '/bandwidthtemplates'), signal);
+    }
+    async createBandwidthTemplate(node: string, body: { name: string; inboundMbps?: number; outboundMbps?: number; totalBytesPerSecond?: number; totalIops?: number }): Promise<BandwidthTemplate> {
+        return (await this.request<BandwidthTemplate>(apiPath(node, '/bandwidthtemplates'), 'POST', body)).data;
+    }
+    async deleteBandwidthTemplate(node: string, id: string): Promise<{ deleted: boolean }> {
+        return (await this.request<{ deleted: boolean }>(apiPath(node, `/bandwidthtemplates/${encodeURIComponent(id)}`), 'DELETE')).data;
+    }
+    preflightMigration(node: string, name: string, expectedUuid: string, targetUri: string, live: boolean, signal?: AbortSignal) {
+        return this.get<MigrationPreflight>(vmPath(node, name, `/migration/preflight?expectedUuid=${encodeURIComponent(expectedUuid)}&targetUri=${encodeURIComponent(targetUri)}&live=${live ? 'true' : 'false'}`), signal);
+    }
+    migrateVm(node: string, name: string, body: { expectedUuid: string; targetUri: string; live: boolean; copyStorageAll: boolean }, key: string) {
+        return this.enqueue(vmPath(node, name, '/migration'), 'POST', body, key);
+    }
+    haPolicies(node: string, signal?: AbortSignal) {
+        return this.get<HaPolicy[]>(apiPath(node, '/ha'), signal);
+    }
+    async upsertHaPolicy(node: string, name: string, body: { expectedUuid: string; enabled: boolean; priority: number; maxRestarts: number; requireQuorum: boolean }): Promise<HaPolicy> {
+        return (await this.request<HaPolicy>(vmPath(node, name, '/ha'), 'PUT', body)).data;
+    }
+    async deleteHaPolicy(node: string, name: string, expectedUuid: string): Promise<{ deleted: boolean }> {
+        return (await this.request<{ deleted: boolean }>(vmPath(node, name, `/ha?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE')).data;
+    }
+    replications(node: string, signal?: AbortSignal) {
+        return this.get<ReplicationJob[]>(apiPath(node, '/replications'), signal);
+    }
+    async createReplication(node: string, name: string, body: { expectedUuid: string; targetNode: string; intervalHours: number; enabled: boolean }): Promise<ReplicationJob> {
+        return (await this.request<ReplicationJob>(vmPath(node, name, '/replications'), 'POST', body)).data;
+    }
+    async deleteReplication(node: string, id: string): Promise<{ deleted: boolean }> {
+        return (await this.request<{ deleted: boolean }>(apiPath(node, `/replications/${encodeURIComponent(id)}`), 'DELETE')).data;
+    }
+    pciDevices(node: string, signal?: AbortSignal) {
+        return this.get<HostPciDevice[]>(apiPath(node, '/hardware/pci'), signal);
+    }
+    usbDevices(node: string, signal?: AbortSignal) {
+        return this.get<HostUsbDevice[]>(apiPath(node, '/hardware/usb'), signal);
+    }
+    vmPassthrough(node: string, name: string, expectedUuid: string, signal?: AbortSignal) {
+        return this.get<VmPassthrough>(vmPath(node, name, `/passthrough?expectedUuid=${encodeURIComponent(expectedUuid)}`), signal);
+    }
+    attachPci(node: string, name: string, body: { expectedUuid: string; pciAddress: string }, key: string) {
+        return this.enqueue(vmPath(node, name, '/passthrough/pci'), 'POST', body, key);
+    }
+    detachPci(node: string, name: string, address: string, expectedUuid: string, key: string) {
+        return this.enqueue(vmPath(node, name, `/passthrough/pci/${encodeURIComponent(address)}?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE', undefined, key);
+    }
+    attachUsb(node: string, name: string, body: { expectedUuid: string; vendorId: string; productId: string }, key: string) {
+        return this.enqueue(vmPath(node, name, '/passthrough/usb'), 'POST', body, key);
+    }
+    detachUsb(node: string, name: string, vendorProduct: string, expectedUuid: string, key: string) {
+        return this.enqueue(vmPath(node, name, `/passthrough/usb/${encodeURIComponent(vendorProduct)}?expectedUuid=${encodeURIComponent(expectedUuid)}`), 'DELETE', undefined, key);
     }
     bridges(node: string, signal?: AbortSignal) { return this.get<Bridge[]>(apiPath(node, '/networks/bridges'), signal); }
     createBridge(node: string, request: { name: string; type: BridgeType; ports: string[] }, key: string) { return this.enqueue(apiPath(node, '/networks/bridges'), 'POST', request, key); }

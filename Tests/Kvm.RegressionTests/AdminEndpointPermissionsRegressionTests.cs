@@ -253,6 +253,41 @@ public static class AdminEndpointPermissionsRegressionTests
             new(nameof(StorageController.CreateDataDisk), "storage.manage", "POST", "{node}/vms/{name}/disks"),
             new(nameof(StorageController.ResizeDataDisk), "storage.manage", "PUT", "{node}/vms/{name}/disks/{target}"),
             new(nameof(StorageController.DetachDataDisk), "storage.manage", "DELETE", "{node}/vms/{name}/disks/{target}"));
+        AddController<NetworkSecurityController>(
+            expected,
+            _adminRoute + "/clusters",
+            new(nameof(NetworkSecurityController.ListFirewallRules), "network.read", "GET", "{node}/vms/{name}/firewall"),
+            new(nameof(NetworkSecurityController.AddFirewallRule), "firewall.manage", "POST", "{node}/vms/{name}/firewall"),
+            new(nameof(NetworkSecurityController.DeleteFirewallRule), "firewall.manage", "DELETE", "{node}/vms/{name}/firewall/{ruleId}"),
+            new(nameof(NetworkSecurityController.ListFloatingIps), "network.read", "GET", "{node}/floatingips"),
+            new(nameof(NetworkSecurityController.CreateFloatingIp), "floatingip.manage", "POST", "{node}/floatingips"),
+            new(nameof(NetworkSecurityController.BindFloatingIp), "floatingip.manage", "POST", "{node}/floatingips/{id}/bind"),
+            new(nameof(NetworkSecurityController.UnbindFloatingIp), "floatingip.manage", "POST", "{node}/floatingips/{id}/unbind"),
+            new(nameof(NetworkSecurityController.DeleteFloatingIp), "floatingip.manage", "DELETE", "{node}/floatingips/{id}"),
+            new(nameof(NetworkSecurityController.ListBandwidthTemplates), "network.read", "GET", "{node}/bandwidthtemplates"),
+            new(nameof(NetworkSecurityController.CreateBandwidthTemplate), "bandwidth.manage", "POST", "{node}/bandwidthtemplates"),
+            new(nameof(NetworkSecurityController.DeleteBandwidthTemplate), "bandwidth.manage", "DELETE", "{node}/bandwidthtemplates/{id}"));
+        AddController<HighAvailabilityController>(
+            expected,
+            _adminRoute + "/clusters",
+            new(nameof(HighAvailabilityController.PreflightMigration), "vm.migrate", "GET", "{node}/vms/{name}/migration/preflight"),
+            new(nameof(HighAvailabilityController.Migrate), "vm.migrate", "POST", "{node}/vms/{name}/migration"),
+            new(nameof(HighAvailabilityController.ListHaPolicies), "vm.read", "GET", "{node}/ha"),
+            new(nameof(HighAvailabilityController.UpsertHaPolicy), "ha.manage", "PUT", "{node}/vms/{name}/ha"),
+            new(nameof(HighAvailabilityController.DeleteHaPolicy), "ha.manage", "DELETE", "{node}/vms/{name}/ha"),
+            new(nameof(HighAvailabilityController.ListReplications), "vm.read", "GET", "{node}/replications"),
+            new(nameof(HighAvailabilityController.CreateReplication), "ha.manage", "POST", "{node}/vms/{name}/replications"),
+            new(nameof(HighAvailabilityController.DeleteReplication), "ha.manage", "DELETE", "{node}/replications/{id}"));
+        AddController<PassthroughController>(
+            expected,
+            _adminRoute + "/clusters",
+            new(nameof(PassthroughController.ListPciDevices), "passthrough.read", "GET", "{node}/hardware/pci"),
+            new(nameof(PassthroughController.ListUsbDevices), "passthrough.read", "GET", "{node}/hardware/usb"),
+            new(nameof(PassthroughController.GetVmPassthrough), "vm.read", "GET", "{node}/vms/{name}/passthrough"),
+            new(nameof(PassthroughController.AttachPci), "passthrough.manage", "POST", "{node}/vms/{name}/passthrough/pci"),
+            new(nameof(PassthroughController.DetachPci), "passthrough.manage", "DELETE", "{node}/vms/{name}/passthrough/pci/{address}"),
+            new(nameof(PassthroughController.AttachUsb), "passthrough.manage", "POST", "{node}/vms/{name}/passthrough/usb"),
+            new(nameof(PassthroughController.DetachUsb), "passthrough.manage", "DELETE", "{node}/vms/{name}/passthrough/usb/{vendorProduct}"));
         AddController<VmResourceLimitsController>(
             expected,
             _adminRoute + "/clusters",
@@ -290,6 +325,9 @@ public static class AdminEndpointPermissionsRegressionTests
                 .Replace("{snapshotName}", "fixture-snap", StringComparison.Ordinal)
                 .Replace("{backupId}", "fixture-backup", StringComparison.Ordinal)
                 .Replace("{target}", "vdb", StringComparison.Ordinal)
+                .Replace("{ruleId}", "fixture-rule", StringComparison.Ordinal)
+                .Replace("{address}", "0000:03:00.0", StringComparison.Ordinal)
+                .Replace("{vendorProduct}", "046d:c52b", StringComparison.Ordinal)
                 .Replace("{id}", "fixture-id", StringComparison.Ordinal);
             HttpMethod method = new(baseline.Verb);
             await ExpectProbeAsync(client, method, path, null, baseline.Anonymous, probe, action);
@@ -324,8 +362,8 @@ public static class AdminEndpointPermissionsRegressionTests
 
     private static void VerifyControllerBaseline(Endpoint[] endpoints, Dictionary<(Type Controller, string Method), ActionBaseline> expected)
     {
-        Assert(expected.Count == 132 && expected.Keys.Select(key => key.Controller).Distinct().Count() == 18, "The frozen baseline must cover all 132 actions on 18 controllers.");
-        Assert(expected.Values.Count(action => action.Permission is not null) == 127, "The baseline must retain all 127 ordinary permission declarations.");
+        Assert(expected.Count == 158 && expected.Keys.Select(key => key.Controller).Distinct().Count() == 21, "The frozen baseline must cover all 158 actions on 21 controllers.");
+        Assert(expected.Values.Count(action => action.Permission is not null) == 153, "The baseline must retain all 153 ordinary permission declarations.");
         Assert(endpoints.Length == expected.Count, "Production MVC endpoints must exactly match the pre-migration selector count.");
         HashSet<(Type Controller, string Method)> seen = [];
         foreach (Endpoint endpoint in endpoints)

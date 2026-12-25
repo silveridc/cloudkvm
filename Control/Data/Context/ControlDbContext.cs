@@ -65,6 +65,16 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
 
     public DbSet<VmBackupRecordRow> VmBackups => Set<VmBackupRecordRow>();
 
+    public DbSet<BandwidthTemplateRow> BandwidthTemplates => Set<BandwidthTemplateRow>();
+
+    public DbSet<FloatingIpRow> FloatingIps => Set<FloatingIpRow>();
+
+    public DbSet<VmFirewallRuleRow> VmFirewallRules => Set<VmFirewallRuleRow>();
+
+    public DbSet<HaPolicyRow> HaPolicies => Set<HaPolicyRow>();
+
+    public DbSet<ReplicationJobRow> ReplicationJobs => Set<ReplicationJobRow>();
+
     public DbSet<NodeAgentRow> NodeAgents => Set<NodeAgentRow>();
 
     public Task LockAccessAsync(CancellationToken cancellationToken = default)
@@ -400,6 +410,69 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             entity.HasIndex(row => new { row.NodeId, row.VmUuid, row.State }).HasDatabaseName("ix_backup_node_uuid_state");
             entity.HasIndex(row => new { row.State, row.ExpiresAt }).HasDatabaseName("ix_backup_state_expires");
             entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_backup_node");
+        });
+
+        modelBuilder.Entity<BandwidthTemplateRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.NodeId, row.Name }).HasDatabaseName("uq_bw_template_node_name").IsUnique();
+            entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_bw_template_node");
+        });
+
+        modelBuilder.Entity<FloatingIpRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.Address).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.State).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmUuid).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.NodeId, row.Address }).HasDatabaseName("uq_floating_ip_node_addr").IsUnique();
+            entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_floating_ip_node");
+        });
+
+        modelBuilder.Entity<VmFirewallRuleRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmUuid).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.Direction).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.Protocol).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.PortRange).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.Cidr).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.Action).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.NodeId, row.VmUuid, row.Priority }).HasDatabaseName("ix_fw_node_uuid_priority");
+            entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_fw_node");
+        });
+
+        modelBuilder.Entity<HaPolicyRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmUuid).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.State).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.NodeId, row.VmUuid }).HasDatabaseName("uq_ha_node_uuid").IsUnique();
+            entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_ha_node");
+        });
+
+        modelBuilder.Entity<ReplicationJobRow>(entity =>
+        {
+            entity.UseCollation("utf8mb4_bin");
+            entity.Property(row => row.Id).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.NodeId).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmUuid).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.VmName).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.TargetNode).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.Property(row => row.LastStatus).HasCharSet("ascii").UseCollation("ascii_bin");
+            entity.HasIndex(row => new { row.NodeId, row.VmUuid }).HasDatabaseName("ix_repl_node_uuid");
+            entity.HasOne<NodeRow>().WithMany().HasForeignKey(row => row.NodeId).HasPrincipalKey(row => row.Id).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_repl_node");
         });
 
         foreach (IMutableEntityType entity in modelBuilder.Model.GetEntityTypes())

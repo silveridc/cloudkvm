@@ -73,6 +73,16 @@ service ClusterAgent {
   rpc CreateAndAttachDataDisk(CreateDataDiskRequest) returns (VmDataDiskReply);
   rpc ResizeVirtualMachineDataDisk(ResizeDataDiskRequest) returns (VmDataDiskReply);
   rpc DetachAndDeleteDataDisk(DetachDataDiskRequest) returns (google.protobuf.Empty);
+  rpc ApplyVmFirewallRules(ApplyVmFirewallRulesRequest) returns (ApplyVmFirewallRulesReply);
+  rpc PreflightVirtualMachineMigration(MigrationPreflightRequest) returns (MigrationPreflightReply);
+  rpc MigrateVirtualMachine(MigrateVmRequest) returns (MigrateVmReply);
+  rpc ListHostPciDevices(ListHostDevicesRequest) returns (ListHostPciDevicesReply);
+  rpc ListHostUsbDevices(ListHostDevicesRequest) returns (ListHostUsbDevicesReply);
+  rpc GetVirtualMachinePassthrough(GetVmPassthroughRequest) returns (VmPassthroughReply);
+  rpc AttachVmPciDevice(VmPciActionRequest) returns (VmPassthroughReply);
+  rpc DetachVmPciDevice(VmPciActionRequest) returns (VmPassthroughReply);
+  rpc AttachVmUsbDevice(VmUsbActionRequest) returns (VmPassthroughReply);
+  rpc DetachVmUsbDevice(VmUsbActionRequest) returns (VmPassthroughReply);
 }
 
 message NodeMetricsRequest {}
@@ -1081,4 +1091,128 @@ message VmDataDiskReply {
   string uuid = 2;
   string agent_id = 3;
   VmDataDiskEntry disk = 4;
+}
+
+message VmFirewallRuleEntry {
+  string rule_id = 1;
+  string direction = 2;
+  string protocol = 3;
+  string port_range = 4;
+  string cidr = 5;
+  string action = 6;
+  int32 priority = 7;
+  bool enabled = 8;
+}
+
+message ApplyVmFirewallRulesRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  repeated VmFirewallRuleEntry rules = 4;
+}
+
+message ApplyVmFirewallRulesReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  int32 applied_count = 4;
+  bool nft_applied = 5;
+}
+
+message MigrationPreflightRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string target_uri = 4;
+  bool live = 5;
+}
+
+message MigrationPreflightReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  bool allowed = 4;
+  repeated string blockers = 5;
+  int32 passthrough_device_count = 6;
+}
+
+message MigrateVmRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string target_uri = 4;
+  bool live = 5;
+  bool copy_storage_all = 6;
+}
+
+message MigrateVmReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  string target_uri = 4;
+  bool live = 5;
+  bool completed = 6;
+}
+
+message ListHostDevicesRequest {
+  string expected_agent_id = 1;
+}
+
+message HostPciDeviceEntry {
+  string address = 1;
+  string vendor_id = 2;
+  string device_id = 3;
+  string pci_class = 4;
+  string iommu_group = 5;
+  string driver = 6;
+  bool is_vgpu_or_mdev = 7;
+  string assigned_vm_name = 8;
+}
+
+message ListHostPciDevicesReply {
+  string agent_id = 1;
+  repeated HostPciDeviceEntry devices = 2;
+}
+
+message HostUsbDeviceEntry {
+  string vendor_id = 1;
+  string product_id = 2;
+  string bus_num = 3;
+  string dev_num = 4;
+  string product_name = 5;
+  string assigned_vm_name = 6;
+}
+
+message ListHostUsbDevicesReply {
+  string agent_id = 1;
+  repeated HostUsbDeviceEntry devices = 2;
+}
+
+message GetVmPassthroughRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+}
+
+message VmPciActionRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string pci_address = 4;
+}
+
+message VmUsbActionRequest {
+  string name = 1;
+  string expected_uuid = 2;
+  string expected_agent_id = 3;
+  string vendor_id = 4;
+  string product_id = 5;
+}
+
+message VmPassthroughReply {
+  string name = 1;
+  string uuid = 2;
+  string agent_id = 3;
+  repeated string pci_addresses = 4;
+  repeated string usb_vendor_products = 5;
 }
