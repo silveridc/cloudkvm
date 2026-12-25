@@ -161,6 +161,34 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
         await using ControlDbContext context = database.CreateContext();
         await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         DateTime now = DateTime.UtcNow;
+        if (token.StartsWith("kvmt_", StringComparison.Ordinal))
+        {
+            ApiTokenRow? apiToken = await context.ApiTokens.AsNoTracking()
+                .SingleOrDefaultAsync(row => row.TokenHash == hash && !row.Revoked && row.ExpiresAt > now, cancellationToken);
+            if (apiToken is null)
+            {
+                return null;
+            }
+
+            AdminDbUser? tokenOwner = await FindUserAsync(context, apiToken.OwnerUserId, false, cancellationToken);
+            if (tokenOwner?.Enabled != true)
+            {
+                return null;
+            }
+
+            string[] grantedByToken = JsonSerializer.Deserialize<string[]>(apiToken.PermissionsJson) ?? [];
+            AdminActor baseActor = tokenOwner.ToActor();
+            string[] intersected = baseActor.Permissions
+                .Where(perm => grantedByToken.Contains(perm, StringComparer.Ordinal))
+                .ToArray();
+            AdminActor scopedActor = baseActor with { Permissions = intersected };
+            await context.ApiTokens
+                .Where(row => row.Id == apiToken.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.LastUsedAt, now), cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new AdminSessionAuthentication(scopedActor, Utc(apiToken.ExpiresAt), hash);
+        }
+
         AdminSessionRow? session = await context.AdminSessions.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Hash == hash && row.Expires > now, cancellationToken);
         if (session is null)

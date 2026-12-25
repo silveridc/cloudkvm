@@ -30,6 +30,8 @@ internal static class OperationAuditMetadata
             "vm.backup.create" or "vm.backup.restore" or "vm.backup.delete" => "vm.backup",
             "vm.iso.mount" or "vm.iso.eject" => "iso.mount",
             "vm.disk.attach" or "vm.disk.resize" or "vm.disk.detach" => "storage.manage",
+            "vm.migrate" => "vm.migrate",
+            "vm.pci.attach" or "vm.pci.detach" or "vm.usb.attach" or "vm.usb.detach" => "passthrough.manage",
             _ => null,
         };
     }
@@ -43,6 +45,7 @@ internal static class OperationAuditMetadata
             or "vm.backup.create" or "vm.backup.restore" or "vm.backup.delete"
             or "vm.iso.mount" or "vm.iso.eject"
             or "vm.disk.attach" or "vm.disk.resize" or "vm.disk.detach"
+            or "vm.migrate" or "vm.pci.attach" or "vm.pci.detach" or "vm.usb.attach" or "vm.usb.detach"
             or "network.bridge.create" or "network.bridge.delete" or "network.nat.create" or "network.nat.delete";
     }
 

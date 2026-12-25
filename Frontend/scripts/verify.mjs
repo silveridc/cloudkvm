@@ -365,7 +365,7 @@ async function verifyVmDetails(requestStart) {
     const historyReads = () => requests.slice(requestStart).filter(item => item.path.endsWith('/vms/web-01/metrics/history'));
     const operationReads = () => requests.slice(requestStart).filter(item => item.path.endsWith('/operations/page') && new URLSearchParams(item.query).get('target') === 'node-a/web-01');
     const maintenanceReads = () => requests.slice(requestStart).filter(item => ['/vms/web-01/policy', '/vms/web-01/limits'].some(suffix => item.path.endsWith(suffix)));
-    await expect(tabList.getByRole('tab')).toHaveText(['概览与配置', '网络对照', '历史监控', '运维策略与限速', '生命周期', '快照与备份', '磁盘与光驱', '关联操作']);
+    await expect(tabList.getByRole('tab')).toHaveText(['概览与配置', '网络对照', '历史监控', '运维策略与限速', '生命周期', '快照与备份', '磁盘与光驱', '迁移与安全', '关联操作']);
     await expect(overview).toHaveAttribute('aria-selected', 'true');
     await expect(overview).toHaveAttribute('tabindex', '0');
     await expect(page.locator('#edit-vm-cpu')).toBeVisible();
@@ -420,6 +420,9 @@ async function verifyVmDetails(requestStart) {
     check(historyReads().length === 0, 'Visiting related operations does not prefetch unvisited VM history');
 
     await operationsTab.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(vmTab('迁移与安全')).toBeFocused();
+    await expect(operationsTab).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('ArrowLeft');
     await expect(vmTab('磁盘与光驱')).toBeFocused();
     await expect(operationsTab).toHaveAttribute('aria-selected', 'true');
@@ -1487,7 +1490,7 @@ try {
     await page.goto(`${origin}/ui/#/virtual-machines/${vm.uuid}?node=node-a&nodeId=${managedNodes[0].id}`);
     await expect(page.locator('.vm-details h1')).toContainText('虚拟机详情');
     await expect(page.getByRole('heading', { name: '系统磁盘', exact: true })).toBeVisible();
-    await expect(page.locator('.vm-detail-tabs').getByRole('tab')).toHaveText(['概览与配置', '网络对照', '历史监控', '运维策略与限速', '生命周期', '快照与备份', '磁盘与光驱']);
+    await expect(page.locator('.vm-detail-tabs').getByRole('tab')).toHaveText(['概览与配置', '网络对照', '历史监控', '运维策略与限速', '生命周期', '快照与备份', '磁盘与光驱', '迁移与安全']);
     await expect(vmTab('关联操作')).toHaveCount(0);
     await expect(page.locator('.vm-operations')).toHaveCount(0);
     await selectVmTab('网络对照');

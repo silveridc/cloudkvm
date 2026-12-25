@@ -30,6 +30,8 @@ await VmLifecyclePhase1ARegressionTests.RunAsync();
 await VmLifecyclePhase1BRegressionTests.RunAsync();
 await VmProtectionPhase2RegressionTests.RunAsync();
 await StoragePhase3RegressionTests.RunAsync();
+await AdvancedPhases456RegressionTests.RunAsync();
+OpsPhase7RegressionTests.Run();
 await RunNodeMetricsTestsAsync();
 await PersistenceRegressionTests.RunPersistenceRegressionTestsAsync();
 await Kvm.RegressionTests.MetricsHistoryRegressionTests.RunMetricsHistoryRegressionTestsAsync();

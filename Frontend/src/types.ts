@@ -302,3 +302,137 @@ export interface VmDataDisk {
     managed: boolean;
     canResize: boolean;
 }
+export interface VmFirewallRule {
+    id: string;
+    vmUuid: string;
+    vmName: string;
+    direction: string;
+    protocol: string;
+    portRange: string;
+    cidr: string;
+    action: string;
+    priority: number;
+    enabled: boolean;
+    notes: string;
+    updatedAt: string;
+}
+export interface FloatingIp {
+    id: string;
+    address: string;
+    state: string;
+    vmUuid?: string | null;
+    vmName?: string | null;
+    notes: string;
+    updatedAt: string;
+}
+export interface BandwidthTemplate {
+    id: string;
+    name: string;
+    inboundMbps?: number | null;
+    outboundMbps?: number | null;
+    totalBytesPerSecond?: number | null;
+    totalIops?: number | null;
+    updatedAt: string;
+}
+export interface MigrationPreflight {
+    name: string;
+    uuid: string;
+    allowed: boolean;
+    blockers: string[];
+    passthroughDeviceCount: number;
+}
+export interface HaPolicy {
+    id: string;
+    vmUuid: string;
+    vmName: string;
+    enabled: boolean;
+    priority: number;
+    maxRestarts: number;
+    requireQuorum: boolean;
+    state: string;
+    updatedAt: string;
+}
+export interface ReplicationJob {
+    id: string;
+    vmUuid: string;
+    vmName: string;
+    targetNode: string;
+    intervalHours: number;
+    enabled: boolean;
+    lastStatus?: string | null;
+    nextRunAt: string;
+    updatedAt: string;
+}
+export interface HostPciDevice {
+    address: string;
+    vendorId: string;
+    deviceId: string;
+    pciClass: string;
+    iommuGroup: string;
+    driver: string;
+    isVgpuOrMdev: boolean;
+    assignedVmName: string;
+}
+export interface HostUsbDevice {
+    vendorId: string;
+    productId: string;
+    busNum: string;
+    devNum: string;
+    productName: string;
+    assignedVmName: string;
+}
+export interface VmPassthrough {
+    name: string;
+    uuid: string;
+    pciAddresses: string[];
+    usbVendorProducts: string[];
+}
+export interface AlertRule {
+    id: string;
+    name: string;
+    metric: string;
+    threshold: number;
+    nodeFilter: string;
+    hasWebhook: boolean;
+    enabled: boolean;
+    createdAt: string;
+}
+export interface AlertEvent {
+    id: string;
+    ruleId: string;
+    ruleName: string;
+    nodeName: string;
+    metric: string;
+    observedValue: number;
+    threshold: number;
+    state: string;
+    triggeredAt: string;
+    resolvedAt?: string | null;
+}
+export interface ApiToken {
+    id: string;
+    name: string;
+    prefix: string;
+    permissions: string[];
+    expiresAt: string;
+    lastUsedAt?: string | null;
+    revoked: boolean;
+    createdAt: string;
+}
+export interface IssuedApiToken {
+    token: ApiToken;
+    plainTextToken: string;
+}
+export interface TotpStatus {
+    enabled: boolean;
+    configured: boolean;
+    recoveryCodesRemaining: number;
+}
+export interface TotpSetup {
+    secretBase32: string;
+    otpAuthUri: string;
+}
+export interface TotpEnable {
+    enabled: boolean;
+    recoveryCodes: string[];
+}

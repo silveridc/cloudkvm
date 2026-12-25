@@ -54,6 +54,8 @@ internal sealed class OperationEvidence(ControlDatabase? database, AdminActor? a
                 "vm.backup.create" when actor.Can("vm.read", node) => value.Deserialize<VmBackupResponse>(_json),
                 "vm.iso.mount" or "vm.iso.eject" when actor.Can("vm.read", node) => value.Deserialize<VmMediaResponse>(_json),
                 "vm.disk.attach" or "vm.disk.resize" when actor.Can("vm.read", node) => value.Deserialize<VmDataDiskResponse>(_json),
+                "vm.migrate" when actor.Can("vm.read", node) => value.Deserialize<MigrationExecutionResponse>(_json),
+                "vm.pci.attach" or "vm.pci.detach" or "vm.usb.attach" or "vm.usb.detach" when actor.Can("vm.read", node) => value.Deserialize<VmPassthroughResponse>(_json),
                 "vm.rescue" when actor.Can("vm.read", node) => value.Deserialize<VmRescueStateResponse>(_json),
                 "vm.recycle" when actor.Can("vm.read", node) => value.Deserialize<VmRecycleBinItemResponse>(_json),
                 "vm.purge" when actor.Can("vm.read", node) => value.Deserialize<VmRecycleBinPurgeResponse>(_json),

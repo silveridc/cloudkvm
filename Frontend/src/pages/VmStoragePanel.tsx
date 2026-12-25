@@ -66,7 +66,7 @@ export default function VmStoragePanel({ api, node, vm, actor, canManage, config
                         pagination={false}
                         dataSource={disks.data ?? []}
                         empty={<span className="muted">暂无附加数据盘</span>}
-                        scroll={{ x: 640 }}
+                        scroll={{ x: 760 }}
                         columns={[
                             { title: '设备', dataIndex: 'targetDevice', width: 90, render: (value: string) => <strong className="mono">{value}</strong> },
                             { title: '文件', dataIndex: 'fileName', render: (value: string) => <span className="mono">{value || '—'}</span> },

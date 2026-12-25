@@ -299,6 +299,227 @@ namespace Control.Data.Migrations
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
                 });
 
+            modelBuilder.Entity("Control.Data.Entity.AlertEventRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("metric")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Metric"), "ascii");
+
+                    b.Property<string>("NodeName")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("node_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeName"), "ascii");
+
+                    b.Property<double>("ObservedValue")
+                        .HasColumnType("double")
+                        .HasColumnName("observed_value");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("RuleId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("rule_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("RuleId"), "ascii");
+
+                    b.Property<string>("RuleName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("rule_name");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("state")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("State"), "ascii");
+
+                    b.Property<double>("Threshold")
+                        .HasColumnType("double")
+                        .HasColumnName("threshold");
+
+                    b.Property<DateTime>("TriggeredAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("triggered_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RuleId", "NodeName", "State")
+                        .HasDatabaseName("ix_alert_event_lookup");
+
+                    b.ToTable("kvm_alert_events");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.AlertRuleRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("metric")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Metric"), "ascii");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NodeFilter")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("node_filter")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeFilter"), "ascii");
+
+                    b.Property<double>("Threshold")
+                        .HasColumnType("double")
+                        .HasColumnName("threshold");
+
+                    b.Property<string>("WebhookUrl")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("webhook_url");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("kvm_alert_rules");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.ApiTokenRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("owner_user_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("OwnerUserId"), "ascii");
+
+                    b.Property<string>("OwnerUserName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("owner_user_name");
+
+                    b.Property<string>("PermissionsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("permissions_json");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("revoked");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("char")
+                        .HasColumnName("token_hash")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("TokenHash"), "ascii");
+
+                    b.Property<string>("TokenPrefix")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("token_prefix")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("TokenPrefix"), "ascii");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId")
+                        .HasDatabaseName("ix_api_token_owner");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("uq_api_token_hash");
+
+                    b.ToTable("kvm_api_tokens");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
             modelBuilder.Entity("Control.Data.Entity.AuditEventRow", b =>
                 {
                     b.Property<long>("Id")
@@ -391,6 +612,62 @@ namespace Control.Data.Migrations
                     b.HasKey("EventKey");
 
                     b.ToTable("kvm_audit_receipts");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.BandwidthTemplateRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<ulong?>("InboundMbps")
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("inbound_mbps");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("node_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeId"), "ascii");
+
+                    b.Property<ulong?>("OutboundMbps")
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("outbound_mbps");
+
+                    b.Property<ulong?>("TotalBytesPerSecond")
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("total_bytes_per_second");
+
+                    b.Property<ulong?>("TotalIops")
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("total_iops");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NodeId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("uq_bw_template_node_name");
+
+                    b.ToTable("kvm_bandwidth_templates");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
                 });
 
             modelBuilder.Entity("Control.Data.Entity.CreationIntentRow", b =>
@@ -604,6 +881,157 @@ namespace Control.Data.Migrations
                         .HasDatabaseName("uq_creation_scope");
 
                     b.ToTable("kvm_creation_intents");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.FloatingIpRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("address")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Address"), "ascii");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("node_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeId"), "ascii");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("state")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("State"), "ascii");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VmName")
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("vm_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmName"), "ascii");
+
+                    b.Property<string>("VmUuid")
+                        .HasMaxLength(36)
+                        .HasColumnType("char")
+                        .HasColumnName("vm_uuid")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmUuid"), "ascii");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NodeId", "Address")
+                        .IsUnique()
+                        .HasDatabaseName("uq_floating_ip_node_addr");
+
+                    b.ToTable("kvm_floating_ips");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.HaPolicyRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enabled");
+
+                    b.Property<int>("MaxRestarts")
+                        .HasColumnType("int")
+                        .HasColumnName("max_restarts");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("node_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeId"), "ascii");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int")
+                        .HasColumnName("priority");
+
+                    b.Property<bool>("RequireQuorum")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("require_quorum");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("state")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("State"), "ascii");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VmName")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("vm_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmName"), "ascii");
+
+                    b.Property<string>("VmUuid")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("char")
+                        .HasColumnName("vm_uuid")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmUuid"), "ascii");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NodeId", "VmUuid")
+                        .IsUnique()
+                        .HasDatabaseName("uq_ha_node_uuid");
+
+                    b.ToTable("kvm_ha_policies");
 
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
                 });
@@ -1383,6 +1811,86 @@ namespace Control.Data.Migrations
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_0900_ai_ci");
                 });
 
+            modelBuilder.Entity("Control.Data.Entity.ReplicationJobRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enabled");
+
+                    b.Property<int>("IntervalHours")
+                        .HasColumnType("int")
+                        .HasColumnName("interval_hours");
+
+                    b.Property<string>("LastStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("last_status")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("LastStatus"), "ascii");
+
+                    b.Property<DateTime>("NextRunAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("next_run_at");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("node_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeId"), "ascii");
+
+                    b.Property<string>("TargetNode")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("target_node")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("TargetNode"), "ascii");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VmName")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("vm_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmName"), "ascii");
+
+                    b.Property<string>("VmUuid")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("char")
+                        .HasColumnName("vm_uuid")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmUuid"), "ascii");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NodeId", "VmUuid")
+                        .HasDatabaseName("ix_repl_node_uuid");
+
+                    b.ToTable("kvm_replication_jobs");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
             modelBuilder.Entity("Control.Data.Entity.ResourceLockRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1415,6 +1923,41 @@ namespace Control.Data.Migrations
                     b.HasKey("SettingKey");
 
                     b.ToTable("kvm_resource_settings");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.UserTotpRow", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("user_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("UserId"), "ascii");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("ProtectedSecret")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("protected_secret");
+
+                    b.Property<string>("RecoveryHashesJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recovery_hashes_json");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("kvm_user_totp");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
                 });
 
             modelBuilder.Entity("Control.Data.Entity.VmBackupPolicyRow", b =>
@@ -1640,6 +2183,116 @@ namespace Control.Data.Migrations
                         .HasDatabaseName("ix_backup_node_uuid_state");
 
                     b.ToTable("kvm_vm_backups");
+
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.VmFirewallRuleRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("action")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Action"), "ascii");
+
+                    b.Property<string>("Cidr")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("cidr")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Cidr"), "ascii");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("direction")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Direction"), "ascii");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("char")
+                        .HasColumnName("node_id")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("NodeId"), "ascii");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("PortRange")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("port_range")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("PortRange"), "ascii");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int")
+                        .HasColumnName("priority");
+
+                    b.Property<string>("Protocol")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("protocol")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Protocol"), "ascii");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VmName")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)")
+                        .HasColumnName("vm_name")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmName"), "ascii");
+
+                    b.Property<string>("VmUuid")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("char")
+                        .HasColumnName("vm_uuid")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("VmUuid"), "ascii");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NodeId", "VmUuid", "Priority")
+                        .HasDatabaseName("ix_fw_node_uuid_priority");
+
+                    b.ToTable("kvm_vm_firewall_rules");
 
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_bin");
                 });
@@ -1978,6 +2631,16 @@ namespace Control.Data.Migrations
                         .HasConstraintName("fk_kvm_admin_user_roles_user");
                 });
 
+            modelBuilder.Entity("Control.Data.Entity.BandwidthTemplateRow", b =>
+                {
+                    b.HasOne("Control.Data.Entity.NodeRow", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bw_template_node");
+                });
+
             modelBuilder.Entity("Control.Data.Entity.CreationIntentRow", b =>
                 {
                     b.HasOne("Control.Data.Entity.NodeRow", null)
@@ -1986,6 +2649,26 @@ namespace Control.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_creation_node");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.FloatingIpRow", b =>
+                {
+                    b.HasOne("Control.Data.Entity.NodeRow", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_floating_ip_node");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.HaPolicyRow", b =>
+                {
+                    b.HasOne("Control.Data.Entity.NodeRow", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ha_node");
                 });
 
             modelBuilder.Entity("Control.Data.Entity.ImageReplicaRow", b =>
@@ -2107,6 +2790,16 @@ namespace Control.Data.Migrations
                         .HasConstraintName("fk_node_region");
                 });
 
+            modelBuilder.Entity("Control.Data.Entity.ReplicationJobRow", b =>
+                {
+                    b.HasOne("Control.Data.Entity.NodeRow", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_repl_node");
+                });
+
             modelBuilder.Entity("Control.Data.Entity.VmBackupPolicyRow", b =>
                 {
                     b.HasOne("Control.Data.Entity.NodeRow", null)
@@ -2125,6 +2818,16 @@ namespace Control.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_backup_node");
+                });
+
+            modelBuilder.Entity("Control.Data.Entity.VmFirewallRuleRow", b =>
+                {
+                    b.HasOne("Control.Data.Entity.NodeRow", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fw_node");
                 });
 
             modelBuilder.Entity("Control.Data.Entity.VmMetadataRow", b =>

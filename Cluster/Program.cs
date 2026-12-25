@@ -44,6 +44,15 @@ public static class Program
             .AddOptions<StorageOptions>()
             .BindConfiguration(StorageOptions.SectionName);
         services
+            .AddOptions<FirewallOptions>()
+            .BindConfiguration(FirewallOptions.SectionName);
+        services
+            .AddOptions<MigrationOptions>()
+            .BindConfiguration(MigrationOptions.SectionName);
+        services
+            .AddOptions<PassthroughOptions>()
+            .BindConfiguration(PassthroughOptions.SectionName);
+        services
             .AddOptions<VncOptions>()
             .BindConfiguration(VncOptions.SectionName);
         services
@@ -91,6 +100,9 @@ public static class Program
             .AddSingleton<StoragePoolService>()
             .AddSingleton<IsoMediaService>()
             .AddSingleton<VmDataDiskService>()
+            .AddSingleton<VmFirewallService>()
+            .AddSingleton<VmMigrationService>()
+            .AddSingleton<HostPassthroughService>()
             .AddSingleton<IHostNetworkClient, HostNetworkClient>()
             .AddSingleton<IVirtualMachineLockManager, VirtualMachineLockManager>()
             .AddSingleton<VirtualMachineProvisioner>()

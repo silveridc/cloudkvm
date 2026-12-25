@@ -88,7 +88,12 @@ body[theme-mode='dark'] .console-workspace {
 .console-workspace .panel-heading { min-height: 50px; padding: 12px 20px; }
 .console-workspace .panel-heading h2 { font-size: 14px; }
 .console-workspace .toolbar { padding: 12px 20px; gap: 10px; }
-.console-workspace .semi-table-thead > .semi-table-row > .semi-table-row-head { font-weight: 600; font-size: 12px; padding-block: 10px; background: var(--app-surface-subtle); }
+.console-workspace .semi-table-wrapper,
+.console-workspace .semi-table-container,
+.console-workspace .semi-table-body,
+.console-workspace .semi-table-header { width: 100%; }
+.console-workspace table.semi-table { min-width: 100%; }
+.console-workspace .semi-table-thead > .semi-table-row > .semi-table-row-head { font-weight: 600; font-size: 12px; padding-block: 10px; background: var(--app-surface-subtle); white-space: nowrap; }
 .console-workspace .semi-table-row-cell { padding-block: 11px; font-size: 13px; }
 .console-workspace .resource-link { font-weight: 500; }
 .console-workspace .node-icon { border-radius: 50%; }
