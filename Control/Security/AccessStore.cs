@@ -102,14 +102,14 @@ public sealed record UpdateAdminUserInput(
     public IReadOnlyList<string>? ImageVersionIds { get; init; }
 }
 
-public sealed partial class AccessStore(ControlDatabase database, IOptions<AccessOptions> options) : IAdminSessionAuthenticator
+public sealed partial class AccessStore(ControlDatabase database, IOptions<AccessOptions> options, JwtTokenService? jwtTokens = null) : IAdminSessionAuthenticator
 {
     private const int _passwordIterations = 600000;
     private const int _lockoutThreshold = 5;
     private const int _lockoutMinutes = 15;
-    private const int _sessionHours = 12;
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
     private static readonly Regex _nodeName = new("\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\\z", RegexOptions.CultureInvariant);
+    private readonly JwtTokenService _jwtTokens = jwtTokens ?? JwtTokenService.CreateEphemeral();
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -157,20 +157,20 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
             return null;
         }
 
-        string hash = HashToken(token);
-        await using ControlDbContext context = database.CreateContext();
-        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        DateTime now = DateTime.UtcNow;
         if (token.StartsWith("kvmt_", StringComparison.Ordinal))
         {
-            ApiTokenRow? apiToken = await context.ApiTokens.AsNoTracking()
-                .SingleOrDefaultAsync(row => row.TokenHash == hash && !row.Revoked && row.ExpiresAt > now, cancellationToken);
+            string apiTokenHash = HashToken(token);
+            await using ControlDbContext apiContext = database.CreateContext();
+            await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction apiTransaction = await apiContext.Database.BeginTransactionAsync(cancellationToken);
+            DateTime apiNow = DateTime.UtcNow;
+            ApiTokenRow? apiToken = await apiContext.ApiTokens.AsNoTracking()
+                .SingleOrDefaultAsync(row => row.TokenHash == apiTokenHash && !row.Revoked && row.ExpiresAt > apiNow, cancellationToken);
             if (apiToken is null)
             {
                 return null;
             }
 
-            AdminDbUser? tokenOwner = await FindUserAsync(context, apiToken.OwnerUserId, false, cancellationToken);
+            AdminDbUser? tokenOwner = await FindUserAsync(apiContext, apiToken.OwnerUserId, false, cancellationToken);
             if (tokenOwner?.Enabled != true)
             {
                 return null;
@@ -182,15 +182,26 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
                 .Where(perm => grantedByToken.Contains(perm, StringComparer.Ordinal))
                 .ToArray();
             AdminActor scopedActor = baseActor with { Permissions = intersected };
-            await context.ApiTokens
+            await apiContext.ApiTokens
                 .Where(row => row.Id == apiToken.Id)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.LastUsedAt, now), cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return new AdminSessionAuthentication(scopedActor, Utc(apiToken.ExpiresAt), hash);
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.LastUsedAt, apiNow), cancellationToken);
+            await apiTransaction.CommitAsync(cancellationToken);
+            return new AdminSessionAuthentication(scopedActor, Utc(apiToken.ExpiresAt), apiTokenHash);
         }
 
+        ValidatedJwtToken? jwt = await _jwtTokens.ValidateAsync(token, cancellationToken);
+        if (jwt is null)
+        {
+            return null;
+        }
+
+        // Reuse admin_sessions.hash to store SHA-256(jti) for immediate revocation without a schema change.
+        string hash = HashToken(jwt.SessionId);
+        await using ControlDbContext context = database.CreateContext();
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        DateTime now = DateTime.UtcNow;
         AdminSessionRow? session = await context.AdminSessions.AsNoTracking()
-            .SingleOrDefaultAsync(row => row.Hash == hash && row.Expires > now, cancellationToken);
+            .SingleOrDefaultAsync(row => row.Hash == hash && row.UserId == jwt.UserId && row.Expires > now, cancellationToken);
         if (session is null)
         {
             return null;
@@ -249,8 +260,8 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
             return null;
         }
 
-        DateTimeOffset expires = now.AddHours(_sessionHours);
-        string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        AdminActor actor = user.ToActor();
+        IssuedJwtToken issued = _jwtTokens.Issue(actor, now);
         AdminUserRow successfulUser = await context.AdminUsers.SingleAsync(row => row.Id == user.Id, cancellationToken);
         successfulUser.FailCount = 0;
         successfulUser.LockedUntil = null;
@@ -259,18 +270,17 @@ public sealed partial class AccessStore(ControlDatabase database, IOptions<Acces
             .ToListAsync(cancellationToken));
         context.AdminSessions.Add(new AdminSessionRow
         {
-            Hash = HashToken(token),
+            Hash = HashToken(issued.SessionId),
             UserId = user.Id,
-            Expires = expires.UtcDateTime,
+            Expires = issued.ExpiresAt.UtcDateTime,
             Created = now.UtcDateTime,
         });
-        AdminActor actor = user.ToActor();
         await AuditWriter.WriteAsync(
                 context,
                 new AuditEntry(actor.Id, actor.UserName, "auth.login", actor.Id, "succeeded", CorrelationId: CorrelationId(correlationId)),
                 cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new AdminLoginResult(actor, token, expires);
+        return new AdminLoginResult(actor, issued.Token, issued.ExpiresAt);
     }
 
     public async Task LogoutAsync(string? sessionHash, AdminActor actor, string? correlationId, CancellationToken cancellationToken = default)

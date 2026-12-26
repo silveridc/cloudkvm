@@ -27,6 +27,8 @@ public static class Program
 
         services.AddCors();
         services.AddOptions<AccessOptions>().BindConfiguration(AccessOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<JwtOptions>().BindConfiguration(JwtOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton(provider => new JwtTokenService(provider.GetRequiredService<IOptions<JwtOptions>>().Value, builder.Environment.IsDevelopment()));
         IDataProtectionBuilder protection = services.AddDataProtection().SetApplicationName("KvmControl.Control");
         string? keyDirectory = builder.Configuration["DataProtection:KeyDirectory"];
         if (string.IsNullOrWhiteSpace(keyDirectory) && !builder.Environment.IsDevelopment())
