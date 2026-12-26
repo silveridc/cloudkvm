@@ -30,10 +30,52 @@ public static class AuthenticationRegressionTests
 
     public static async Task RunAuthenticationRegressionTestsAsync()
     {
+        await VerifyJwtTokenServiceAsync();
         await VerifyControlBearerPipelineAsync();
         await VerifyGrpcInterceptorsAsync();
         VerifyAdminRoutingAndVersioning();
-        Console.WriteLine("PASS auth: ASP.NET Core Bearer handler, policy authorization, fail-closed guard, x-kvmcontrol-token rejection, gRPC Bearer interceptors and versioned /api/v1/admin routing");
+        Console.WriteLine("PASS auth: HS256 JWT service, ASP.NET Core Bearer handler, policy authorization, fail-closed guard, x-kvmcontrol-token rejection, gRPC Bearer interceptors and versioned /api/v1/admin routing");
+    }
+
+    private static async Task VerifyJwtTokenServiceAsync()
+    {
+        string signingKey = "kvmcontrol-regression-jwt-signing-key-32bytes!";
+        JwtOptions options = new() { Issuer = "KvmControlTest", Audience = "KvmControlAdminTest", SigningKey = signingKey, ExpirationHours = 12 };
+        JwtTokenService service = new(options, false);
+        AdminActor actor = new("actor-jwt-1", "alice", "Alice", "operator", false, ["node-a"]);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        IssuedJwtToken issued = service.Issue(actor, now);
+        Assert(issued.Token.Split('.').Length == 3 && issued.Token.StartsWith("eyJ", StringComparison.Ordinal), "Issued token must be a compact three-segment JWT.");
+        ValidatedJwtToken? valid = await service.ValidateAsync(issued.Token);
+        Assert(valid is not null && valid.UserId == actor.Id && valid.SessionId == issued.SessionId, "Valid JWT must return matching subject and jti.");
+
+        string[] segments = issued.Token.Split('.');
+        string tampered = $"{segments[0]}.{segments[1]}.{(segments[2][0] == 'a' ? 'b' : 'a')}{segments[2][1..]}";
+        Assert(await service.ValidateAsync(tampered) is null, "Tampered JWT signature must be rejected.");
+        Assert(await service.ValidateAsync("opaque-legacy-session-token") is null, "Opaque non-JWT session tokens must be rejected.");
+
+        JwtTokenService wrongKey = new(new JwtOptions { Issuer = options.Issuer, Audience = options.Audience, SigningKey = "different-regression-jwt-signing-key-32bytes!" }, false);
+        JwtTokenService wrongIssuer = new(new JwtOptions { Issuer = "OtherIssuer", Audience = options.Audience, SigningKey = signingKey }, false);
+        JwtTokenService wrongAudience = new(new JwtOptions { Issuer = options.Issuer, Audience = "OtherAudience", SigningKey = signingKey }, false);
+        Assert(await wrongKey.ValidateAsync(issued.Token) is null, "JWT signed with a different key must be rejected.");
+        Assert(await wrongIssuer.ValidateAsync(issued.Token) is null, "JWT with mismatched issuer must be rejected.");
+        Assert(await wrongAudience.ValidateAsync(issued.Token) is null, "JWT with mismatched audience must be rejected.");
+
+        IssuedJwtToken expired = service.Issue(actor, now.AddHours(-13));
+        Assert(await service.ValidateAsync(expired.Token) is null, "Expired JWT must be rejected.");
+
+        bool threw = false;
+        try
+        {
+            _ = new JwtTokenService(new JwtOptions(), false);
+        }
+        catch (InvalidOperationException)
+        {
+            threw = true;
+        }
+
+        Assert(threw, "Non-Development JwtTokenService must fail closed when Jwt:SigningKey is missing.");
     }
 
     private static async Task VerifyControlBearerPipelineAsync()
